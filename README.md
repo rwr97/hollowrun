@@ -81,6 +81,6 @@ Generated dependencies, caches, publish folders, and packaged output are intenti
 
 See [CHANGELOG.md](CHANGELOG.md) for release history and pending changes.
 
-## Release Download
+## Download
 
-GitHub: [Releases](https://github.com/rwr97/hollowrun/releases)
+[Releases](https://github.com/rwr97/hollowrun/releases)
