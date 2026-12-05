@@ -1,8 +1,16 @@
+// Keep in sync with backend/validation.js EXCLUDED_NON_GAME_APP_IDS.
+// AppID 10 is Counter-Strike and stays usable.
+const EXCLUDED_NON_GAME_APP_IDS = new Set([5, 7, 8, 9, 480, 228980]);
+
+export function isUsableGameAppId(appId) {
+  return Number.isSafeInteger(appId) && appId > 0 && !EXCLUDED_NON_GAME_APP_IDS.has(appId);
+}
+
 export function normalizeCardDropGames(games) {
   const seen = new Set();
   return (Array.isArray(games) ? games : []).flatMap(game => {
     const appId = Number(game?.appId);
-    if (!Number.isSafeInteger(appId) || appId <= 10 || appId === 480 || seen.has(appId)) return [];
+    if (!isUsableGameAppId(appId) || seen.has(appId)) return [];
     seen.add(appId);
     const dropsRemaining = Number(game?.dropsRemaining);
     return [{
@@ -107,7 +115,7 @@ export function parseStoredTaskQueue(stored) {
   const seen = new Set();
   return stored.flatMap(item => {
     const appId = Number(item?.appId);
-    if (!Number.isInteger(appId) || appId <= 0 || appId === 480 || seen.has(appId)) return [];
+    if (!isUsableGameAppId(appId) || seen.has(appId)) return [];
     seen.add(appId);
     const name = typeof item?.name === 'string' && item.name.trim()
       ? item.name.trim().slice(0, 200)

@@ -2,9 +2,9 @@ import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { spawn, execFileSync } from 'child_process';
-import { createHash } from 'crypto';
+import { createHash, randomBytes } from 'crypto';
 import { fileURLToPath } from 'url';
-import { MAX_IDLE_SESSIONS, isPlaceholderGameName, normalizeGameName, parseAppId, parseIdleAppId } from './validation.js';
+import { MAX_IDLE_SESSIONS, isPlaceholderGameName, isUsableGameAppId, normalizeGameName, parseAppId, parseIdleAppId } from './validation.js';
 import { parseCardDropCountWorkerOutput, parseCardDropWorkerOutput } from './card-drops.js';
 import jsonStorage from '../json-storage.cjs';
 import { normalizeCustomPresence } from './presence.js';
@@ -15,6 +15,7 @@ import {
 import {
   findWorkerExecutablePath,
   getWorkerDirectory,
+  getAchievementWorkerDirectory,
   getIdleWorkerDirectory,
   prepareWorkerExecutablePath
 } from './worker-path.js';
@@ -162,6 +163,8 @@ const ACHIEVEMENT_SUMMARY_STDOUT_LIMIT = 64 * 1024;
 const ACHIEVEMENT_ICON_STDOUT_LIMIT = 256 * 1024;
 const ACHIEVEMENT_ICON_CACHE_MAX_AGE_MS = 30 * 60 * 1000;
 const IDLE_WORKER_STDOUT_LIMIT = 64 * 1024;
+const IDLE_HELPER_STDOUT_LIMIT = 2 * 1024 * 1024;
+const IDLE_STOP_GRACE_MS = 4000;
 const cardDropCache = new Map();
 const cardDropRequests = new Map();
 const achievementIconCache = new Map();
@@ -847,17 +850,15 @@ function getCachedLibraryAppIds(steamPath, accountId) {
       const match = entry.name.match(/^(\d+)(?:\.|_|$)/i);
       if (!match) continue;
       const appId = parseInt(match[1], 10);
-      if (appId > 10) appIds.add(appId);
+      if (isLibraryCandidate(appId)) appIds.add(appId);
     }
   } catch (e) {}
 
   return appIds;
 }
 
-const EXCLUDED_LIBRARY_APP_IDS = new Set([480, 228980]);
-
 function isLibraryCandidate(appId) {
-  return Number.isSafeInteger(appId) && appId > 10 && !EXCLUDED_LIBRARY_APP_IDS.has(appId);
+  return isUsableGameAppId(appId);
 }
 
 function getSteamLibraryArtworkAppIds(steamPath) {
@@ -1038,6 +1039,8 @@ function getSteamAppInfoNames(steamPath, requestedAppIds) {
 
 // In-memory sessions store
 const activeSessions = new Map();
+const idleStartLocks = new Map();
+const steamworksHelperCounts = new Map();
 let ghostPresenceRuntime = { active: false, steamId: '', text: '', appId: null, hidden: false, startedAt: 0 };
 let ghostHeartbeatTimer = null;
 let ghostReassertTimer = null;
@@ -1823,235 +1826,240 @@ function requestCardDropCountFromWorker(expectedSteamId, appId) {
   });
 }
 
-function requestAchievementSummaryFromWorker(expectedSteamId, appId) {
-  return new Promise(resolve => {
-    const workerExe = getPreparedWorkerExecutablePath(
-      getIdleWorkerDirectory(USER_DATA_DIRECTORY, appId),
-      appId
-    );
-    if (!workerExe) return resolve({ success: false, reason: 'unavailable' });
-    let child;
-    try {
-      child = spawn(workerExe, ['--achievement-summary', expectedSteamId, String(appId)], {
-        cwd: path.dirname(workerExe), env: createSteamHelperEnvironment(),
-        stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
-      });
-    } catch {
-      return resolve({ success: false, reason: 'unavailable' });
-    }
+function requestIdleHelper(appId, payload, timeoutMs) {
+  const session = activeSessions.get(appId);
+  if (!session || session.status !== 'IDLING' || session.stopRequested || !session.process?.stdin?.writable) {
+    return Promise.resolve(null);
+  }
 
+  const requestId = randomBytes(8).toString('hex');
+  return new Promise(resolve => {
+    const timeout = setTimeout(() => {
+      session.helperWaiters?.delete(requestId);
+      resolve(null);
+    }, timeoutMs);
+    if (!session.helperWaiters) session.helperWaiters = new Map();
+    session.helperWaiters.set(requestId, message => {
+      clearTimeout(timeout);
+      resolve(message);
+    });
+    try {
+      session.process.stdin.write(`${JSON.stringify({ ...payload, requestId })}\n`);
+    } catch {
+      clearTimeout(timeout);
+      session.helperWaiters.delete(requestId);
+      resolve(null);
+    }
+  });
+}
+
+function failIdleHelperWaiters(session) {
+  if (!session?.helperWaiters) return;
+  for (const waiter of session.helperWaiters.values()) waiter(null);
+  session.helperWaiters.clear();
+}
+
+function releaseSteamworksHelper(appId) {
+  const next = (steamworksHelperCounts.get(appId) || 1) - 1;
+  if (next <= 0) steamworksHelperCounts.delete(appId);
+  else steamworksHelperCounts.set(appId, next);
+}
+
+function beginSteamworksHelper(appId) {
+  steamworksHelperCounts.set(appId, (steamworksHelperCounts.get(appId) || 0) + 1);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    releaseSteamworksHelper(appId);
+  };
+}
+
+function claimAchievementWorker(appId, idlePayload, timeoutMs) {
+  if (activeSessions.has(appId) || idleStartLocks.has(appId)) {
+    if (activeSessions.get(appId)?.status !== 'IDLING') {
+      return { mode: 'done', result: Promise.resolve({ success: false, reason: 'unavailable' }) };
+    }
+    return {
+      mode: 'done',
+      result: requestIdleHelper(appId, idlePayload, timeoutMs)
+    };
+  }
+  return { mode: 'spawn', release: beginSteamworksHelper(appId) };
+}
+
+function normalizeAchievementSummary(result, expectedSteamId, appId) {
+  const unlocked = Number(result?.unlocked);
+  const total = Number(result?.total);
+  if (result?.success !== true || result.steamId !== expectedSteamId || result.appId !== appId
+    || !Number.isSafeInteger(unlocked) || !Number.isSafeInteger(total)
+    || unlocked < 0 || total < unlocked) {
+    return { success: false, reason: result?.reason || 'unavailable' };
+  }
+  const achievements = Array.isArray(result.achievements) ? result.achievements
+    .slice(0, 5000)
+    .flatMap(achievement => {
+      const id = typeof achievement?.id === 'string' ? achievement.id.trim() : '';
+      if (!id || id.length > 256) return [];
+      return [{
+        id,
+        name: typeof achievement?.name === 'string' && achievement.name.trim()
+          ? achievement.name.trim().slice(0, 300) : id,
+        description: typeof achievement?.description === 'string'
+          ? achievement.description.trim().slice(0, 600) : '',
+        unlocked: achievement.unlocked === true
+      }];
+    }) : [];
+  return { success: true, steamId: expectedSteamId, appId, unlocked, total, achievements };
+}
+
+function normalizeAchievementUpdate(result, expectedSteamId, appId, achievementId, action) {
+  if (result?.success === true && result.steamId === expectedSteamId && result.appId === appId
+    && result.achievementId === achievementId && result.action === action) {
+    return { success: true };
+  }
+  return { success: false, reason: 'unavailable' };
+}
+
+function normalizeAchievementUpdateAll(result, expectedSteamId, appId, action) {
+  if (result?.success === true && result.steamId === expectedSteamId
+    && result.appId === appId && result.action === action) {
+    return { success: true, changed: Number(result.changed) || 0 };
+  }
+  return { success: false, reason: 'unavailable' };
+}
+
+function normalizeAchievementIcon(result, expectedSteamId, appId, achievementId) {
+  if (result?.success !== true || result.steamId !== expectedSteamId || result.appId !== appId
+    || result.achievementId !== achievementId || typeof result.image !== 'string') return null;
+  const image = Buffer.from(result.image, 'base64');
+  if (image.length < 54 || image.length > 128 * 1024 || image[0] !== 0x42 || image[1] !== 0x4d) return null;
+  return image;
+}
+
+function readWorkerResultLine(stdout) {
+  const line = String(stdout || '').split(/\r?\n/).map(item => item.trim()).filter(Boolean).pop();
+  try {
+    return JSON.parse(line || '');
+  } catch {
+    return null;
+  }
+}
+
+function spawnAchievementWorker(appId, args, stdoutLimit, mapResult, release) {
+  return new Promise(resolve => {
     let settled = false;
-    let stdout = '';
+    let timeout;
     const finish = result => {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
+      release();
       resolve(result);
     };
-    const timeout = setTimeout(() => {
-      child.kill();
-      finish({ success: false, reason: 'unavailable' });
+    const workerExe = getPreparedWorkerExecutablePath(
+      getAchievementWorkerDirectory(USER_DATA_DIRECTORY, appId),
+      `achievement-${appId}`
+    );
+    if (!workerExe) return finish(mapResult(null));
+
+    let child;
+    try {
+      child = spawn(workerExe, args, {
+        cwd: path.dirname(workerExe),
+        env: createSteamHelperEnvironment(),
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
+      });
+    } catch {
+      return finish(mapResult(null));
+    }
+
+    let stdout = '';
+    timeout = setTimeout(() => {
+      try { child.kill(); } catch {}
+      finish(mapResult(null));
     }, ACHIEVEMENT_SUMMARY_TIMEOUT_MS);
     child.stdout.on('data', data => {
-      if (stdout.length + data.length > ACHIEVEMENT_SUMMARY_STDOUT_LIMIT) {
-        child.kill();
-        finish({ success: false, reason: 'unavailable' });
+      if (stdout.length + data.length > stdoutLimit) {
+        try { child.kill(); } catch {}
+        finish(mapResult(null));
         return;
       }
       stdout += data.toString();
     });
     child.stderr.on('data', () => {});
-    child.on('error', () => finish({ success: false, reason: 'unavailable' }));
-    child.on('close', () => {
-      const line = stdout.split(/\r?\n/).map(item => item.trim()).filter(Boolean).pop();
-      try {
-        const result = JSON.parse(line || '');
-        const unlocked = Number(result?.unlocked);
-        const total = Number(result?.total);
-        if (result?.success === true && result.steamId === expectedSteamId && result.appId === appId
-          && Number.isSafeInteger(unlocked) && Number.isSafeInteger(total)
-          && unlocked >= 0 && total >= unlocked) {
-          const achievements = Array.isArray(result.achievements) ? result.achievements
-            .slice(0, 5000)
-            .flatMap(achievement => {
-              const id = typeof achievement?.id === 'string' ? achievement.id.trim() : '';
-              if (!id || id.length > 256) return [];
-              return [{
-                id,
-                name: typeof achievement?.name === 'string' && achievement.name.trim()
-                  ? achievement.name.trim().slice(0, 300) : id,
-                description: typeof achievement?.description === 'string'
-                  ? achievement.description.trim().slice(0, 600) : '',
-                unlocked: achievement.unlocked === true
-              }];
-            }) : [];
-          finish({ success: true, steamId: expectedSteamId, appId, unlocked, total, achievements });
-          return;
-        }
-      } catch {}
-      finish({ success: false, reason: 'unavailable' });
-    });
+    child.on('error', () => finish(mapResult(null)));
+    child.on('close', () => finish(mapResult(readWorkerResultLine(stdout))));
   });
+}
+
+function requestAchievementSummaryFromWorker(expectedSteamId, appId) {
+  const claim = claimAchievementWorker(
+    appId,
+    { op: 'achievement-summary', steamId: expectedSteamId },
+    ACHIEVEMENT_SUMMARY_TIMEOUT_MS
+  );
+  const normalize = result => normalizeAchievementSummary(result, expectedSteamId, appId);
+  if (claim.mode === 'done') return claim.result.then(normalize);
+  return spawnAchievementWorker(
+    appId,
+    ['--achievement-summary', expectedSteamId, String(appId)],
+    ACHIEVEMENT_SUMMARY_STDOUT_LIMIT,
+    normalize,
+    claim.release
+  );
 }
 
 function updateAchievementFromWorker(expectedSteamId, appId, achievementId, action) {
-  return new Promise(resolve => {
-    const workerExe = getPreparedWorkerExecutablePath(
-      getIdleWorkerDirectory(USER_DATA_DIRECTORY, appId),
-      appId
-    );
-    if (!workerExe) return resolve({ success: false, reason: 'unavailable' });
-    let child;
-    try {
-      child = spawn(workerExe, ['--set-achievement', expectedSteamId, String(appId), achievementId, action], {
-        cwd: path.dirname(workerExe), env: createSteamHelperEnvironment(),
-        stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
-      });
-    } catch {
-      return resolve({ success: false, reason: 'unavailable' });
-    }
-    let settled = false;
-    let stdout = '';
-    const finish = result => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      resolve(result);
-    };
-    const timeout = setTimeout(() => {
-      child.kill();
-      finish({ success: false, reason: 'unavailable' });
-    }, ACHIEVEMENT_SUMMARY_TIMEOUT_MS);
-    child.stdout.on('data', data => {
-      if (stdout.length + data.length > ACHIEVEMENT_SUMMARY_STDOUT_LIMIT) {
-        child.kill();
-        finish({ success: false, reason: 'unavailable' });
-        return;
-      }
-      stdout += data.toString();
-    });
-    child.stderr.on('data', () => {});
-    child.on('error', () => finish({ success: false, reason: 'unavailable' }));
-    child.on('close', () => {
-      const line = stdout.split(/\r?\n/).map(item => item.trim()).filter(Boolean).pop();
-      try {
-        const result = JSON.parse(line || '');
-        if (result?.success === true && result.steamId === expectedSteamId && result.appId === appId
-          && result.achievementId === achievementId && result.action === action) {
-          finish({ success: true });
-          return;
-        }
-      } catch {}
-      finish({ success: false, reason: 'unavailable' });
-    });
-  });
+  const claim = claimAchievementWorker(
+    appId,
+    { op: 'set-achievement', steamId: expectedSteamId, achievementId, action },
+    ACHIEVEMENT_SUMMARY_TIMEOUT_MS
+  );
+  const normalize = result => normalizeAchievementUpdate(result, expectedSteamId, appId, achievementId, action);
+  if (claim.mode === 'done') return claim.result.then(normalize);
+  return spawnAchievementWorker(
+    appId,
+    ['--set-achievement', expectedSteamId, String(appId), achievementId, action],
+    ACHIEVEMENT_SUMMARY_STDOUT_LIMIT,
+    normalize,
+    claim.release
+  );
 }
 
 function updateAllAchievementsFromWorker(expectedSteamId, appId, action) {
-  return new Promise(resolve => {
-    const workerExe = getPreparedWorkerExecutablePath(
-      getIdleWorkerDirectory(USER_DATA_DIRECTORY, appId),
-      appId
-    );
-    if (!workerExe) return resolve({ success: false, reason: 'unavailable' });
-    let child;
-    try {
-      child = spawn(workerExe, ['--set-all-achievements', expectedSteamId, String(appId), action], {
-        cwd: path.dirname(workerExe), env: createSteamHelperEnvironment(),
-        stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
-      });
-    } catch {
-      return resolve({ success: false, reason: 'unavailable' });
-    }
-    let settled = false;
-    let stdout = '';
-    const finish = result => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      resolve(result);
-    };
-    const timeout = setTimeout(() => {
-      child.kill();
-      finish({ success: false, reason: 'unavailable' });
-    }, ACHIEVEMENT_SUMMARY_TIMEOUT_MS);
-    child.stdout.on('data', data => {
-      if (stdout.length + data.length > ACHIEVEMENT_SUMMARY_STDOUT_LIMIT) {
-        child.kill();
-        finish({ success: false, reason: 'unavailable' });
-        return;
-      }
-      stdout += data.toString();
-    });
-    child.stderr.on('data', () => {});
-    child.on('error', () => finish({ success: false, reason: 'unavailable' }));
-    child.on('close', () => {
-      const line = stdout.split(/\r?\n/).map(item => item.trim()).filter(Boolean).pop();
-      try {
-        const result = JSON.parse(line || '');
-        if (result?.success === true && result.steamId === expectedSteamId
-          && result.appId === appId && result.action === action) {
-          finish({ success: true, changed: Number(result.changed) || 0 });
-          return;
-        }
-      } catch {}
-      finish({ success: false, reason: 'unavailable' });
-    });
-  });
+  const claim = claimAchievementWorker(
+    appId,
+    { op: 'set-all-achievements', steamId: expectedSteamId, action },
+    ACHIEVEMENT_SUMMARY_TIMEOUT_MS
+  );
+  const normalize = result => normalizeAchievementUpdateAll(result, expectedSteamId, appId, action);
+  if (claim.mode === 'done') return claim.result.then(normalize);
+  return spawnAchievementWorker(
+    appId,
+    ['--set-all-achievements', expectedSteamId, String(appId), action],
+    ACHIEVEMENT_SUMMARY_STDOUT_LIMIT,
+    normalize,
+    claim.release
+  );
 }
 
 function requestAchievementIconFromWorker(expectedSteamId, appId, achievementId) {
-  return new Promise(resolve => {
-    const workerExe = getPreparedWorkerExecutablePath(
-      getIdleWorkerDirectory(USER_DATA_DIRECTORY, appId),
-      appId
-    );
-    if (!workerExe) return resolve(null);
-    let child;
-    try {
-      child = spawn(workerExe, ['--achievement-icon', expectedSteamId, String(appId), achievementId], {
-        cwd: path.dirname(workerExe), env: createSteamHelperEnvironment(),
-        stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true
-      });
-    } catch {
-      return resolve(null);
-    }
-    let settled = false;
-    let stdout = '';
-    const finish = result => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      resolve(result);
-    };
-    const timeout = setTimeout(() => {
-      child.kill();
-      finish(null);
-    }, ACHIEVEMENT_SUMMARY_TIMEOUT_MS);
-    child.stdout.on('data', data => {
-      if (stdout.length + data.length > ACHIEVEMENT_ICON_STDOUT_LIMIT) {
-        child.kill();
-        finish(null);
-        return;
-      }
-      stdout += data.toString();
-    });
-    child.stderr.on('data', () => {});
-    child.on('error', () => finish(null));
-    child.on('close', () => {
-      const line = stdout.split(/\r?\n/).map(item => item.trim()).filter(Boolean).pop();
-      try {
-        const result = JSON.parse(line || '');
-        if (result?.success !== true || result.steamId !== expectedSteamId || result.appId !== appId
-          || result.achievementId !== achievementId || typeof result.image !== 'string') return finish(null);
-        const image = Buffer.from(result.image, 'base64');
-        if (image.length < 54 || image.length > 128 * 1024 || image[0] !== 0x42 || image[1] !== 0x4d) return finish(null);
-        finish(image);
-      } catch {
-        finish(null);
-      }
-    });
-  });
+  const claim = claimAchievementWorker(
+    appId,
+    { op: 'achievement-icon', steamId: expectedSteamId, achievementId },
+    ACHIEVEMENT_SUMMARY_TIMEOUT_MS
+  );
+  const normalize = result => normalizeAchievementIcon(result, expectedSteamId, appId, achievementId);
+  if (claim.mode === 'done') return claim.result.then(normalize);
+  return spawnAchievementWorker(
+    appId,
+    ['--achievement-icon', expectedSteamId, String(appId), achievementId],
+    ACHIEVEMENT_ICON_STDOUT_LIMIT,
+    normalize,
+    claim.release
+  );
 }
 
 async function getCardDropsForActiveAccount(steamId, force = false, onProgress = null) {
@@ -2106,13 +2114,32 @@ function updateCachedCardDropCount(steamId, appId, dropsRemaining) {
 }
 
 function startIdleSession(appId, gameName = '') {
+  const normalizedAppId = parseIdleAppId(appId);
+  if (normalizedAppId === null) {
+    return Promise.resolve({ success: false, error: `AppID ${appId} cannot be started by HollowRun.` });
+  }
+  const pending = idleStartLocks.get(normalizedAppId);
+  if (pending) return pending;
+
+  const start = startIdleSessionUnlocked(normalizedAppId, gameName);
+  idleStartLocks.set(normalizedAppId, start);
+  start.finally(() => {
+    if (idleStartLocks.get(normalizedAppId) === start) idleStartLocks.delete(normalizedAppId);
+  });
+  return start;
+}
+
+function startIdleSessionUnlocked(appId, gameName = '') {
   return new Promise((resolve) => {
-    if (parseIdleAppId(appId) === null) {
-      return resolve({ success: false, error: `AppID ${appId} cannot be started by HollowRun.` });
-    }
     if (activeSessions.has(appId)) {
       const existing = activeSessions.get(appId);
       return resolve({ success: true, message: 'Already idling', session: getSessionInfo(existing) });
+    }
+    if ((steamworksHelperCounts.get(appId) || 0) > 0) {
+      return resolve({
+        success: false,
+        error: 'That game is busy with another Steam request. Try again in a moment.'
+      });
     }
     if (activeSessions.size >= MAX_IDLE_SESSIONS) {
       return resolve({ success: false, error: `At most ${MAX_IDLE_SESSIONS} games can be idled at once.` });
@@ -2146,7 +2173,8 @@ function startIdleSession(appId, gameName = '') {
 
     const sessionData = {
       appId, gameName: normalizeGameName(gameName, appId), process: child,
-      startTime: Date.now(), personaName: '', steamId: '', status: 'STARTING', workerDir
+      startTime: Date.now(), personaName: '', steamId: '', status: 'STARTING', workerDir,
+      helperWaiters: new Map(), stopRequested: false
     };
     activeSessions.set(appId, sessionData);
 
@@ -2167,12 +2195,20 @@ function startIdleSession(appId, gameName = '') {
       if (!line) return;
       try {
         const json = JSON.parse(line);
+        if (json.type === 'helper') {
+          const waiter = sessionData.helperWaiters.get(json.requestId);
+          if (waiter) {
+            sessionData.helperWaiters.delete(json.requestId);
+            waiter(json);
+          }
+          return;
+        }
         if (json.status === 'IDLING' && json.success) {
           sessionData.status = 'IDLING';
           sessionData.personaName = typeof json.personaName === 'string' ? json.personaName.slice(0, 100) : '';
           sessionData.steamId = typeof json.steamId === 'string' ? json.steamId.slice(0, 32) : '';
           finishStart({ success: true, session: getSessionInfo(sessionData) });
-        } else if (json.success === false) {
+        } else if (json.success === false && sessionData.status !== 'IDLING') {
           stopIdleSession(appId, sessionData);
           finishStart({ success: false, error: json.error || 'Failed to initialize' });
         }
@@ -2183,8 +2219,15 @@ function startIdleSession(appId, gameName = '') {
 
     child.stdout.on('data', (data) => {
       stdoutBuffer += data.toString();
-      if (stdoutBuffer.length > IDLE_WORKER_STDOUT_LIMIT) {
+      const stdoutLimit = sessionData.status === 'IDLING'
+        ? IDLE_HELPER_STDOUT_LIMIT
+        : IDLE_WORKER_STDOUT_LIMIT;
+      if (stdoutBuffer.length > stdoutLimit) {
         stdoutBuffer = '';
+        if (sessionData.status === 'IDLING') {
+          failIdleHelperWaiters(sessionData);
+          return;
+        }
         stopIdleSession(appId, sessionData);
         finishStart({ success: false, error: 'Steam worker returned too much startup data.' });
         return;
@@ -2199,15 +2242,60 @@ function startIdleSession(appId, gameName = '') {
 
     child.stderr.on('data', (data) => console.error(`[Worker ${appId}]:`, data.toString().slice(0, 2000)));
     child.once('error', (err) => {
+      failIdleHelperWaiters(sessionData);
+      if (sessionData.killTimer) clearTimeout(sessionData.killTimer);
       if (activeSessions.get(appId) === sessionData) activeSessions.delete(appId);
       finishStart({ success: false, error: `Worker process error: ${err.message}` });
     });
     child.on('exit', (code) => {
       processWorkerMessage(stdoutBuffer.trim());
+      failIdleHelperWaiters(sessionData);
+      if (sessionData.killTimer) clearTimeout(sessionData.killTimer);
       if (activeSessions.get(appId) === sessionData) activeSessions.delete(appId);
       finishStart({ success: false, error: `Worker exited with code ${code}` });
     });
   });
+}
+
+function waitForChildExit(child, timeoutMs) {
+  return new Promise(resolve => {
+    if (!child || child.exitCode !== null) return resolve();
+    const timer = setTimeout(() => resolve(), timeoutMs);
+    child.once('exit', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+function requestIdleStop(session) {
+  const child = session?.process;
+  if (!child || child.exitCode !== null || session.stopRequested) return;
+  session.stopRequested = true;
+  const graceMs = IDLE_STOP_GRACE_MS;
+  let signaled = false;
+  try {
+    if (session.workerDir) {
+      fs.writeFileSync(path.join(session.workerDir, 'stop.request'), 'stop');
+      signaled = true;
+    }
+  } catch {}
+  try {
+    if (child.stdin?.writable) {
+      child.stdin.write('stop\n');
+      child.stdin.end();
+      signaled = true;
+    }
+  } catch {}
+  if (!signaled) {
+    try { child.kill('SIGKILL'); } catch {}
+    return;
+  }
+  session.killTimer = setTimeout(() => {
+    try {
+      if (child.exitCode === null) child.kill('SIGKILL');
+    } catch {}
+  }, graceMs);
 }
 
 function stopIdleSession(appId, expectedSession = null) {
@@ -2216,16 +2304,7 @@ function stopIdleSession(appId, expectedSession = null) {
   if (expectedSession && session !== expectedSession) {
     return { success: false, message: 'Session already replaced' };
   }
-  try {
-    if (session.process && session.process.exitCode === null) {
-      session.process.kill('SIGINT');
-      setTimeout(() => {
-        try {
-          if (session.process.exitCode === null) session.process.kill('SIGKILL');
-        } catch (e) {}
-      }, 1000);
-    }
-  } catch (e) {}
+  requestIdleStop(session);
   if (activeSessions.get(appId) === session) activeSessions.delete(appId);
   return { success: true, appId };
 }
@@ -2483,8 +2562,9 @@ app.get('/api/steam-avatar/:steamid', async (req, res) => {
 // an offline fallback, then served through a revisioned same-origin URL.
 app.get('/api/steam-profile-background/:steamid', async (req, res) => {
   const steamPath = getSteamPath();
-  const activeUser = getActiveSteamUser(steamPath);
-  if (!activeUser || req.params.steamid !== activeUser.steamId) return res.status(404).end();
+  const activeUser = getConnectedSteamUser(steamPath);
+  if (!activeUser) return res.status(503).json({ success: false, reason: 'steam-client-unavailable' });
+  if (req.params.steamid !== activeUser.steamId) return res.status(404).end();
 
   const background = getLaunchProfileDecorations(steamPath, activeUser).background;
   if (!background) return res.status(404).end();
@@ -2508,8 +2588,9 @@ app.get('/api/steam-profile-background/:steamid', async (req, res) => {
 
 app.get('/api/steam-profile-background/:steamid/animation', async (req, res) => {
   const steamPath = getSteamPath();
-  const activeUser = getActiveSteamUser(steamPath);
-  if (!activeUser || req.params.steamid !== activeUser.steamId) return res.status(404).end();
+  const activeUser = getConnectedSteamUser(steamPath);
+  if (!activeUser) return res.status(503).json({ success: false, reason: 'steam-client-unavailable' });
+  if (req.params.steamid !== activeUser.steamId) return res.status(404).end();
 
   const background = getLaunchProfileDecorations(steamPath, activeUser).background;
   const animation = background?.animation;
@@ -2634,7 +2715,7 @@ app.get('/api/games', async (req, res) => {
 // The worker keeps Steam's short-lived Community token in memory only.
 app.get('/api/card-drops', async (req, res) => {
   const steamPath = getSteamPath();
-  const activeUser = getActiveSteamUser(steamPath);
+  const activeUser = getConnectedSteamUser(steamPath);
   if (!activeUser || !/^7656\d{13}$/.test(activeUser.steamId)) {
     return res.status(503).json({ success: false, reason: 'steam-client-unavailable' });
   }
@@ -2647,7 +2728,7 @@ app.get('/api/card-drops', async (req, res) => {
 
 app.get('/api/card-drops/stream', async (req, res) => {
   const steamPath = getSteamPath();
-  const activeUser = getActiveSteamUser(steamPath);
+  const activeUser = getConnectedSteamUser(steamPath);
   if (!activeUser || !/^7656\d{13}$/.test(activeUser.steamId)) {
     return res.status(503).json({ success: false, reason: 'steam-client-unavailable' });
   }
@@ -2677,12 +2758,12 @@ app.get('/api/card-drops/stream', async (req, res) => {
 
 app.get('/api/card-drops/check/:appid', async (req, res) => {
   const appId = parseAppId(req.params.appid);
-  if (appId === null || appId <= 10) {
+  if (appId === null || !isUsableGameAppId(appId)) {
     return res.status(400).json({ success: false, reason: 'invalid-appid' });
   }
 
   const steamPath = getSteamPath();
-  const activeUser = getActiveSteamUser(steamPath);
+  const activeUser = getConnectedSteamUser(steamPath);
   if (!activeUser || !/^7656\d{13}$/.test(activeUser.steamId)) {
     return res.status(503).json({ success: false, reason: 'steam-client-unavailable' });
   }
@@ -2698,10 +2779,10 @@ app.get('/api/card-drops/check/:appid', async (req, res) => {
 // does not alter Steam achievement state or communicate with ranking services.
 app.get('/api/achievements/:appid', async (req, res) => {
   const appId = parseAppId(req.params.appid);
-  if (appId === null || appId <= 10) {
+  if (appId === null || !isUsableGameAppId(appId)) {
     return res.status(400).json({ success: false, reason: 'invalid-appid' });
   }
-  const activeUser = getActiveSteamUser(getSteamPath());
+  const activeUser = getConnectedSteamUser(getSteamPath());
   if (!activeUser || !/^7656\d{13}$/.test(activeUser.steamId)) {
     return res.status(503).json({ success: false, reason: 'steam-client-unavailable' });
   }
@@ -2715,11 +2796,11 @@ app.post('/api/achievements/:appid', async (req, res) => {
   const appId = parseAppId(req.params.appid);
   const achievementId = typeof req.body?.achievementId === 'string' ? req.body.achievementId.trim() : '';
   const action = req.body?.action;
-  if (appId === null || appId <= 10 || !achievementId || achievementId.length > 256
+  if (appId === null || !isUsableGameAppId(appId) || !achievementId || achievementId.length > 256
     || (action !== 'unlock' && action !== 'lock')) {
     return res.status(400).json({ success: false, reason: 'invalid-request' });
   }
-  const activeUser = getActiveSteamUser(getSteamPath());
+  const activeUser = getConnectedSteamUser(getSteamPath());
   if (!activeUser || !/^7656\d{13}$/.test(activeUser.steamId)) {
     return res.status(503).json({ success: false, reason: 'steam-client-unavailable' });
   }
@@ -2731,10 +2812,10 @@ app.post('/api/achievements/:appid', async (req, res) => {
 app.post('/api/achievements/:appid/all', async (req, res) => {
   const appId = parseAppId(req.params.appid);
   const action = req.body?.action;
-  if (appId === null || appId <= 10 || (action !== 'unlock' && action !== 'lock')) {
+  if (appId === null || !isUsableGameAppId(appId) || (action !== 'unlock' && action !== 'lock')) {
     return res.status(400).json({ success: false, reason: 'invalid-request' });
   }
-  const activeUser = getActiveSteamUser(getSteamPath());
+  const activeUser = getConnectedSteamUser(getSteamPath());
   if (!activeUser || !/^7656\d{13}$/.test(activeUser.steamId)) {
     return res.status(503).json({ success: false, reason: 'steam-client-unavailable' });
   }
@@ -2746,8 +2827,8 @@ app.post('/api/achievements/:appid/all', async (req, res) => {
 app.get('/api/achievements/:appid/icon/:achievementid', async (req, res) => {
   const appId = parseAppId(req.params.appid);
   const achievementId = typeof req.params.achievementid === 'string' ? req.params.achievementid.trim() : '';
-  if (appId === null || appId <= 10 || !achievementId || achievementId.length > 256) return res.status(400).end();
-  const activeUser = getActiveSteamUser(getSteamPath());
+  if (appId === null || !isUsableGameAppId(appId) || !achievementId || achievementId.length > 256) return res.status(400).end();
+  const activeUser = getConnectedSteamUser(getSteamPath());
   if (!activeUser || !/^7656\d{13}$/.test(activeUser.steamId)) return res.status(503).end();
   const cacheKey = `${activeUser.steamId}:${appId}:${achievementId}`;
   const cached = achievementIconCache.get(cacheKey);
@@ -2872,6 +2953,12 @@ app.post('/api/idle/stop-all', (req, res) => {
   res.json({ success: true, stoppedCount: stopped.length, stoppedAppIds: stopped });
 });
 
+app.post('/api/shutdown', (req, res) => {
+  res.json({ success: true });
+  res.once('finish', scheduleShutdown);
+  setTimeout(scheduleShutdown, 50);
+});
+
 // SPA fallback
 app.get('*', (req, res) => {
   if (fs.existsSync(path.join(distPath, 'index.html'))) {
@@ -2885,23 +2972,49 @@ const server = app.listen(PORT, HOST, () => {
   console.log(`HollowRun server running at ${BASE_URL}`);
 });
 
-function shutdown() {
-  const ghostAppId = ghostPresenceRuntime.appId;
-  stopGhostHeartbeat();
-  stopGhostLaunchWatch({ clearRemote: true });
-  ghostPresenceRuntime = { active: false, steamId: '', text: '', appId: null, hidden: false, startedAt: 0 };
-  if (isValidShortcutAppId(ghostAppId) && ghostDebuggerState.ready) {
-    stopGhostShortcut(ghostAppId).catch(() => {});
-  }
-  if (cacheSaveTimer) {
-    clearTimeout(cacheSaveTimer);
-    cacheSaveTimer = null;
-    saveCache();
-  }
-  for (const appId of Array.from(activeSessions.keys())) stopIdleSession(appId);
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(1), 2000).unref();
+let shutdownStarted = false;
+let shutdownScheduled = false;
+
+function scheduleShutdown() {
+  if (shutdownScheduled) return;
+  shutdownScheduled = true;
+  setTimeout(() => {
+    shutdown().catch(() => process.exit(1));
+  }, 25);
 }
 
-process.once('SIGINT', shutdown);
-process.once('SIGTERM', shutdown);
+async function shutdown() {
+  if (shutdownStarted) return;
+  shutdownStarted = true;
+  try {
+    const ghostAppId = ghostPresenceRuntime.appId;
+    stopGhostHeartbeat();
+    stopGhostLaunchWatch({ clearRemote: true });
+    ghostPresenceRuntime = { active: false, steamId: '', text: '', appId: null, hidden: false, startedAt: 0 };
+    if (isValidShortcutAppId(ghostAppId) && ghostDebuggerState.ready) {
+      stopGhostShortcut(ghostAppId).catch(() => {});
+    }
+    if (cacheSaveTimer) {
+      clearTimeout(cacheSaveTimer);
+      cacheSaveTimer = null;
+      saveCache();
+    }
+    const sessions = Array.from(activeSessions.values());
+    for (const session of sessions) stopIdleSession(session.appId, session);
+    await Promise.all(sessions.map(session => waitForChildExit(
+      session.process,
+      IDLE_STOP_GRACE_MS + 750
+    )));
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 1500);
+  } catch {
+    process.exit(1);
+  }
+}
+
+process.once('SIGINT', () => {
+  shutdown().catch(() => process.exit(1));
+});
+process.once('SIGTERM', () => {
+  shutdown().catch(() => process.exit(1));
+});
