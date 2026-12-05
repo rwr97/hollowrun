@@ -13,11 +13,16 @@ export function createSteamHelperEnvironment(environment = process.env) {
   }));
 }
 
-export function createIdleWorkerEnvironment(appId, environment = process.env) {
+export function createIdleWorkerEnvironment(appId, environment = process.env, parentPid = process.pid) {
   const normalizedAppId = String(appId);
-  return {
+  const idleEnvironment = {
     ...createSteamHelperEnvironment(environment),
     SteamAppId: normalizedAppId,
     SteamGameId: normalizedAppId
   };
+  // Added after the hollowrun_* strip so the worker can exit if this process dies.
+  if (Number.isInteger(parentPid) && parentPid > 0) {
+    idleEnvironment.HOLLOWRUN_PARENT_PID = String(parentPid);
+  }
+  return idleEnvironment;
 }
