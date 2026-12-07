@@ -1,6 +1,7 @@
 const { app, BrowserWindow, dialog, ipcMain, net, screen, session, shell, utilityProcess } = require('electron');
 const { autoUpdater } = require('electron-updater');
-const { spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
+const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -35,6 +36,7 @@ const UPDATE_NOTICE_FILE = 'update-notice-pending.json';
 const LOADING_PAGE_PATH = path.join(__dirname, 'loading.html');
 const LOADING_PAGE_URL = pathToFileURL(LOADING_PAGE_PATH).href;
 const SERVER_STARTUP_TIMEOUT_MS = 15000;
+const SERVER_SHUTDOWN_TIMEOUT_MS = 8000;
 const SERVER_RETRY_INTERVAL_MS = 150;
 const DEFAULT_WINDOW_WIDTH = 1600;
 const DEFAULT_WINDOW_HEIGHT = 900;
@@ -49,6 +51,7 @@ let backendReady = false;
 let backendExitCode = null;
 let backendStderr = '';
 let isQuitting = false;
+let backendShutdownStarted = false;
 let downloadedUpdateVersion = null;
 let availableUpdateVersion = null;
 let isUpdateDownloading = false;
@@ -921,7 +924,81 @@ app.on('window-all-closed', function () {
   }
 });
 
-app.on('before-quit', () => {
+function killProcessTree(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return;
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        windowsHide: true,
+        stdio: 'ignore',
+        timeout: 5000
+      });
+    } catch {}
+    return;
+  }
+  try { process.kill(pid, 'SIGKILL'); } catch {}
+}
+
+function requestBackendShutdown() {
+  return new Promise(resolve => {
+    const payload = Buffer.from('{}');
+    let request;
+    try {
+      request = http.request({
+        hostname: '127.0.0.1',
+        port: 3824,
+        path: '/api/shutdown',
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': payload.length,
+          'X-HollowRun-Instance': instanceToken
+        }
+      }, response => {
+        response.resume();
+        resolve(response.statusCode === 200);
+      });
+    } catch {
+      resolve(false);
+      return;
+    }
+    request.setTimeout(3000, () => {
+      request.destroy();
+      resolve(false);
+    });
+    request.once('error', () => resolve(false));
+    request.end(payload);
+  });
+}
+
+function shutdownBackendProcess(child) {
+  return new Promise(resolve => {
+    if (!child || backendExitCode !== null) {
+      resolve();
+      return;
+    }
+    const pid = child.pid;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      console.log('Backend did not exit in time; stopping its process tree.');
+      killProcessTree(pid);
+      try { child.kill(); } catch {}
+      finish();
+    }, SERVER_SHUTDOWN_TIMEOUT_MS);
+    child.once('exit', () => {
+      clearTimeout(timer);
+      finish();
+    });
+    requestBackendShutdown();
+  });
+}
+
+app.on('before-quit', (event) => {
   isQuitting = true;
   if (!isPortableBuild() && downloadedUpdateVersion) {
     recordPendingUpdateNotice(downloadedUpdateVersion);
@@ -936,9 +1013,14 @@ app.on('before-quit', () => {
       console.error(`Could not start the portable update helper on exit: ${error.message}`);
     }
   }
-  if (serverProcess) {
-    console.log('Terminating backend server...');
-    serverProcess.kill();
-    serverProcess = null;
+  if (serverProcess && !backendShutdownStarted) {
+    event.preventDefault();
+    backendShutdownStarted = true;
+    const child = serverProcess;
+    console.log('Asking the backend to stop idle sessions...');
+    shutdownBackendProcess(child).finally(() => {
+      serverProcess = null;
+      app.quit();
+    });
   }
 });

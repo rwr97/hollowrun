@@ -1,7 +1,9 @@
 // HollowRun worker - zero-credential local Steam API idler
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -13,8 +15,8 @@ namespace HollowRun.Worker
 {
     class Program
     {
-        private const uint SpacewarAppId = 480;
         private const int GhostHeartbeatTimeoutSeconds = 20;
+        private static uint activeIdleAppId;
 
         [DllImport("kernel32.dll")]
         private static extern IntPtr GetConsoleWindow();
@@ -92,16 +94,18 @@ namespace HollowRun.Worker
             }
 
             uint appId = 0;
-            if (args.Length == 0 || !uint.TryParse(args[0], out appId) || appId == SpacewarAppId)
+            if (args.Length == 0 || !uint.TryParse(args[0], out appId) || !SteamAppIds.IsGame(appId))
             {
                 Console.WriteLine(JsonSerializer.Serialize(new {
                     success = false,
-                    error = appId == SpacewarAppId
+                    error = appId == SteamAppIds.SpacewarAppId
                         ? "AppID 480 (Spacewar) is blocked and cannot be started by HollowRun."
                         : "Invalid or missing AppID argument."
                 }));
                 return;
             }
+            activeIdleAppId = appId;
+            ClearStopRequest();
 
             try
             {
@@ -169,8 +173,21 @@ namespace HollowRun.Worker
                 stopSignal.Set();
             };
 
-            while (!stopSignal.Wait(1000))
+            // This process is a Windows subsystem app, so Ctrl+C is not delivered.
+            // The backend writes "stop" to stdin and drops a stop.request file.
+            // A missing parent process is the fallback when the backend is killed.
+            ConcurrentQueue<string> commands = new();
+            Thread commandReader = new(() => ReadIdleCommands(commands, stopSignal)) {
+                IsBackground = true
+            };
+            commandReader.Start();
+            int parentProcessId = ReadParentProcessId();
+
+            while (!stopSignal.IsSet)
             {
+                if (IsStopRequested()) break;
+                if (parentProcessId > 0 && !IsProcessAlive(parentProcessId)) break;
+
                 try
                 {
                     SteamClient.RunCallbacks();
@@ -179,6 +196,20 @@ namespace HollowRun.Worker
                 {
                     Console.Error.WriteLine($"Steam callback error: {ex.Message}");
                 }
+
+                while (commands.TryDequeue(out string? command))
+                {
+                    if (string.IsNullOrWhiteSpace(command)) continue;
+                    if (IsStopCommand(command))
+                    {
+                        stopSignal.Set();
+                        break;
+                    }
+                    TryHandleIdleCommand(command);
+                }
+
+                if (stopSignal.IsSet) break;
+                stopSignal.Wait(250);
             }
 
             TryShutdownSteam();
@@ -236,7 +267,7 @@ namespace HollowRun.Worker
 
                 uint[] candidates = JsonSerializer.Deserialize<uint[]>(Console.In.ReadToEnd()) ?? [];
                 candidates = candidates
-                    .Where(appId => appId > 10)
+                    .Where(SteamAppIds.IsGame)
                     .Distinct()
                     .Take(20000)
                     .ToArray();
@@ -283,7 +314,7 @@ namespace HollowRun.Worker
         {
             try
             {
-                if (!IsValidSteamId(expectedSteamId) || appId <= 10)
+                if (!IsValidSteamId(expectedSteamId) || !SteamAppIds.IsGame(appId))
                 {
                     Console.WriteLine(JsonSerializer.Serialize(new {
                         success = false,
@@ -344,222 +375,225 @@ namespace HollowRun.Worker
 
         private static void GetAchievementSummary(string? expectedSteamId, uint appId)
         {
+            bool initialized = false;
             try
             {
-                if (!IsValidSteamId(expectedSteamId) || appId <= 10)
+                if (!IsValidSteamId(expectedSteamId) || !SteamAppIds.IsGame(appId))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "unavailable" }));
+                    WriteJson(Failure("unavailable"));
                     return;
                 }
 
                 // Steam Community's HTML does not consistently contain the
                 // achievement total (notably for Counter-Strike 2). Query the
                 // local Steam client instead, just as the game itself does.
-                ConfigureSteamApp(appId);
-                SteamClient.Init(appId);
-                if (!SteamClient.IsValid || SteamClient.SteamId.Value.ToString() != expectedSteamId)
+                initialized = true;
+                if (!TryInitSteam(appId, expectedSteamId!))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "unavailable" }));
+                    WriteJson(Failure("unavailable"));
                     return;
                 }
-
-                SteamUserStats.RequestCurrentStats();
-                // Stats arrive asynchronously through Steam callbacks. Give
-                // the active client a bounded opportunity to populate them.
-                for (int attempt = 0; attempt < 40 && !SteamUserStats.StatsRecieved; attempt++)
-                {
-                    SteamClient.RunCallbacks();
-                    Thread.Sleep(100);
-                }
-                var achievements = SteamUserStats.Achievements.ToArray();
-
-                Console.WriteLine(JsonSerializer.Serialize(new {
-                    success = true,
-                    steamId = expectedSteamId,
-                    appId,
-                    unlocked = achievements.Count(achievement => achievement.State),
-                    total = achievements.Length,
-                    achievements = achievements.Select(achievement => new {
-                        id = achievement.Identifier,
-                        name = achievement.Name,
-                        description = achievement.Description,
-                        unlocked = achievement.State
-                    }).ToArray()
-                }));
+                WriteJson(BuildAchievementSummary(expectedSteamId!, appId));
             }
             catch
             {
-                Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "unavailable" }));
+                WriteJson(Failure("unavailable"));
             }
             finally
             {
-                TryShutdownSteam();
+                if (initialized) TryShutdownSteam();
             }
         }
 
         private static void SetAchievementState(string? expectedSteamId, uint appId, string? achievementId, string? action)
         {
+            bool initialized = false;
             try
             {
-                if (!IsValidSteamId(expectedSteamId) || appId <= 10
-                    || string.IsNullOrWhiteSpace(achievementId) || achievementId.Length > 256
-                    || (action != "unlock" && action != "lock"))
+                if (!IsValidSteamId(expectedSteamId) || !SteamAppIds.IsGame(appId)
+                    || !IsAchievementId(achievementId) || !IsAchievementAction(action))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "invalid-request" }));
+                    WriteJson(Failure("invalid-request"));
                     return;
                 }
 
-                ConfigureSteamApp(appId);
-                SteamClient.Init(appId);
-                if (!SteamClient.IsValid || SteamClient.SteamId.Value.ToString() != expectedSteamId)
+                initialized = true;
+                if (!TryInitSteam(appId, expectedSteamId!))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "unavailable" }));
+                    WriteJson(Failure("unavailable"));
                     return;
                 }
-
-                for (int attempt = 0; attempt < 40 && !SteamUserStats.StatsRecieved; attempt++)
-                {
-                    SteamClient.RunCallbacks();
-                    Thread.Sleep(100);
-                }
-
-                var achievement = SteamUserStats.Achievements
-                    .FirstOrDefault(item => string.Equals(item.Identifier, achievementId, StringComparison.Ordinal));
-                if (string.IsNullOrEmpty(achievement.Identifier))
-                {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "not-found" }));
-                    return;
-                }
-
-                bool changed = action == "unlock" ? achievement.Trigger(false) : achievement.Clear();
-                bool stored = changed && StoreAchievementChanges();
-                Console.WriteLine(JsonSerializer.Serialize(new {
-                    success = changed && stored,
-                    steamId = expectedSteamId,
-                    appId,
-                    achievementId,
-                    action
-                }));
+                WriteJson(BuildAchievementState(expectedSteamId!, appId, achievementId!, action!));
             }
             catch
             {
-                Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "unavailable" }));
+                WriteJson(Failure("unavailable"));
             }
             finally
             {
-                TryShutdownSteam();
+                if (initialized) TryShutdownSteam();
             }
         }
 
         private static void SetAllAchievementStates(string? expectedSteamId, uint appId, string? action)
         {
+            bool initialized = false;
             try
             {
-                if (!IsValidSteamId(expectedSteamId) || appId <= 10 || (action != "unlock" && action != "lock"))
+                if (!IsValidSteamId(expectedSteamId) || !SteamAppIds.IsGame(appId) || !IsAchievementAction(action))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "invalid-request" }));
+                    WriteJson(Failure("invalid-request"));
                     return;
                 }
-                ConfigureSteamApp(appId);
-                SteamClient.Init(appId);
-                if (!SteamClient.IsValid || SteamClient.SteamId.Value.ToString() != expectedSteamId)
+                initialized = true;
+                if (!TryInitSteam(appId, expectedSteamId!))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "unavailable" }));
+                    WriteJson(Failure("unavailable"));
                     return;
                 }
-                for (int attempt = 0; attempt < 40 && !SteamUserStats.StatsRecieved; attempt++)
-                {
-                    SteamClient.RunCallbacks();
-                    Thread.Sleep(100);
-                }
-
-                var achievements = SteamUserStats.Achievements.ToArray();
-                int changed = 0;
-                foreach (var achievement in achievements)
-                {
-                    bool needsChange = action == "unlock" ? !achievement.State : achievement.State;
-                    if (needsChange && (action == "unlock" ? achievement.Trigger(false) : achievement.Clear())) changed++;
-                }
-                bool stored = changed == 0 || StoreAchievementChanges();
-                Console.WriteLine(JsonSerializer.Serialize(new {
-                    success = stored,
-                    steamId = expectedSteamId,
-                    appId,
-                    action,
-                    changed
-                }));
+                WriteJson(BuildAllAchievementStates(expectedSteamId!, appId, action!));
             }
             catch
             {
-                Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "unavailable" }));
+                WriteJson(Failure("unavailable"));
             }
             finally
             {
-                TryShutdownSteam();
+                if (initialized) TryShutdownSteam();
             }
         }
 
         private static void GetAchievementIcon(string? expectedSteamId, uint appId, string? achievementId)
         {
+            bool initialized = false;
             try
             {
-                if (!IsValidSteamId(expectedSteamId) || appId <= 10
-                    || string.IsNullOrWhiteSpace(achievementId) || achievementId.Length > 256)
+                if (!IsValidSteamId(expectedSteamId) || !SteamAppIds.IsGame(appId) || !IsAchievementId(achievementId))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "invalid-request" }));
+                    WriteJson(Failure("invalid-request"));
                     return;
                 }
-                ConfigureSteamApp(appId);
-                SteamClient.Init(appId);
-                if (!SteamClient.IsValid || SteamClient.SteamId.Value.ToString() != expectedSteamId)
+                initialized = true;
+                if (!TryInitSteam(appId, expectedSteamId!))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "unavailable" }));
+                    WriteJson(Failure("unavailable"));
                     return;
                 }
-                for (int attempt = 0; attempt < 40 && !SteamUserStats.StatsRecieved; attempt++)
-                {
-                    SteamClient.RunCallbacks();
-                    Thread.Sleep(100);
-                }
-                var achievement = SteamUserStats.Achievements
-                    .FirstOrDefault(item => string.Equals(item.Identifier, achievementId, StringComparison.Ordinal));
-                if (string.IsNullOrEmpty(achievement.Identifier))
-                {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "not-found" }));
-                    return;
-                }
-                // The first GetIcon call can start an asynchronous Steam image
-                // download. Keep pumping callbacks so the first dashboard visit
-                // receives the icon instead of requiring a second visit.
-                var image = achievement.GetIcon();
-                for (int attempt = 0; image is null && attempt < 50; attempt++)
-                {
-                    SteamClient.RunCallbacks();
-                    Thread.Sleep(100);
-                    image = achievement.GetIcon();
-                }
-                if (image is null || image.Value.Width == 0 || image.Value.Height == 0
-                    || image.Value.Data is null || image.Value.Data.Length != image.Value.Width * image.Value.Height * 4)
-                {
-                    Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "unavailable" }));
-                    return;
-                }
-                byte[] bitmap = ToBitmap(image.Value.Data, image.Value.Width, image.Value.Height);
-                Console.WriteLine(JsonSerializer.Serialize(new {
-                    success = true,
-                    steamId = expectedSteamId,
-                    appId,
-                    achievementId,
-                    image = Convert.ToBase64String(bitmap)
-                }));
+                WriteJson(BuildAchievementIcon(expectedSteamId!, appId, achievementId!));
             }
             catch
             {
-                Console.WriteLine(JsonSerializer.Serialize(new { success = false, reason = "unavailable" }));
+                WriteJson(Failure("unavailable"));
             }
             finally
             {
-                TryShutdownSteam();
+                if (initialized) TryShutdownSteam();
+            }
+        }
+
+        private static Dictionary<string, object?> BuildAchievementSummary(string steamId, uint appId)
+        {
+            WaitForCurrentStats();
+            var achievements = SteamUserStats.Achievements.ToArray();
+            return new Dictionary<string, object?>
+            {
+                ["success"] = true,
+                ["steamId"] = steamId,
+                ["appId"] = appId,
+                ["unlocked"] = achievements.Count(achievement => achievement.State),
+                ["total"] = achievements.Length,
+                ["achievements"] = achievements.Select(achievement => new {
+                    id = achievement.Identifier,
+                    name = achievement.Name,
+                    description = achievement.Description,
+                    unlocked = achievement.State
+                }).ToArray()
+            };
+        }
+
+        private static Dictionary<string, object?> BuildAchievementState(string steamId, uint appId, string achievementId, string action)
+        {
+            WaitForCurrentStats();
+            var achievement = SteamUserStats.Achievements
+                .FirstOrDefault(item => string.Equals(item.Identifier, achievementId, StringComparison.Ordinal));
+            if (string.IsNullOrEmpty(achievement.Identifier)) return Failure("not-found");
+
+            bool changed = action == "unlock" ? achievement.Trigger(false) : achievement.Clear();
+            bool stored = changed && StoreAchievementChanges();
+            return new Dictionary<string, object?>
+            {
+                ["success"] = changed && stored,
+                ["steamId"] = steamId,
+                ["appId"] = appId,
+                ["achievementId"] = achievementId,
+                ["action"] = action
+            };
+        }
+
+        private static Dictionary<string, object?> BuildAllAchievementStates(string steamId, uint appId, string action)
+        {
+            WaitForCurrentStats();
+            var achievements = SteamUserStats.Achievements.ToArray();
+            int changed = 0;
+            foreach (var achievement in achievements)
+            {
+                bool needsChange = action == "unlock" ? !achievement.State : achievement.State;
+                if (needsChange && (action == "unlock" ? achievement.Trigger(false) : achievement.Clear())) changed++;
+            }
+            bool stored = changed == 0 || StoreAchievementChanges();
+            return new Dictionary<string, object?>
+            {
+                ["success"] = stored,
+                ["steamId"] = steamId,
+                ["appId"] = appId,
+                ["action"] = action,
+                ["changed"] = changed
+            };
+        }
+
+        private static Dictionary<string, object?> BuildAchievementIcon(string steamId, uint appId, string achievementId)
+        {
+            WaitForCurrentStats();
+            var achievement = SteamUserStats.Achievements
+                .FirstOrDefault(item => string.Equals(item.Identifier, achievementId, StringComparison.Ordinal));
+            if (string.IsNullOrEmpty(achievement.Identifier)) return Failure("not-found");
+
+            // The first GetIcon call can start an asynchronous Steam image
+            // download. Keep pumping callbacks so the first dashboard visit
+            // receives the icon instead of requiring a second visit.
+            var image = achievement.GetIcon();
+            for (int attempt = 0; image is null && attempt < 50; attempt++)
+            {
+                SteamClient.RunCallbacks();
+                Thread.Sleep(100);
+                image = achievement.GetIcon();
+            }
+            if (image is null || image.Value.Width == 0 || image.Value.Height == 0
+                || image.Value.Data is null || image.Value.Data.Length != image.Value.Width * image.Value.Height * 4)
+            {
+                return Failure("unavailable");
+            }
+
+            byte[] bitmap = ToBitmap(image.Value.Data, image.Value.Width, image.Value.Height);
+            return new Dictionary<string, object?>
+            {
+                ["success"] = true,
+                ["steamId"] = steamId,
+                ["appId"] = appId,
+                ["achievementId"] = achievementId,
+                ["image"] = Convert.ToBase64String(bitmap)
+            };
+        }
+
+        private static void WaitForCurrentStats()
+        {
+            SteamUserStats.RequestCurrentStats();
+            // Stats arrive asynchronously through Steam callbacks. Give
+            // the active client a bounded opportunity to populate them.
+            for (int attempt = 0; attempt < 40 && !SteamUserStats.StatsRecieved; attempt++)
+            {
+                SteamClient.RunCallbacks();
+                Thread.Sleep(100);
             }
         }
 
@@ -840,6 +874,190 @@ namespace HollowRun.Worker
                 totalPages
             }));
             Console.Out.Flush();
+        }
+
+        private static void ReadIdleCommands(ConcurrentQueue<string> commands, ManualResetEventSlim stopSignal)
+        {
+            try
+            {
+                string? line = Console.In.ReadLine();
+                if (line == null)
+                {
+                    // Immediate EOF means stdin is not a pipe. Keep idling and
+                    // let the parent-process watchdog handle a killed backend.
+                    return;
+                }
+
+                commands.Enqueue(line);
+                while (!stopSignal.IsSet)
+                {
+                    line = Console.In.ReadLine();
+                    if (line == null)
+                    {
+                        stopSignal.Set();
+                        return;
+                    }
+                    commands.Enqueue(line);
+                }
+            }
+            catch
+            {
+                // Stdin is unavailable. The parent-process watchdog still applies.
+            }
+        }
+
+        private static void TryHandleIdleCommand(string command)
+        {
+            string requestId = "";
+            try
+            {
+                using JsonDocument document = JsonDocument.Parse(command);
+                JsonElement root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) return;
+
+                requestId = ReadJsonString(root, "requestId");
+                if (requestId.Length == 0 || requestId.Length > 64) return;
+
+                string op = ReadJsonString(root, "op");
+                string steamId = ReadJsonString(root, "steamId");
+                if (!IsValidSteamId(steamId) || !SteamClient.IsValid
+                    || SteamClient.SteamId.Value.ToString() != steamId)
+                {
+                    WriteIdleHelper(requestId, Failure("unavailable"));
+                    return;
+                }
+
+                Dictionary<string, object?> result = op switch
+                {
+                    "achievement-summary" => BuildAchievementSummary(steamId, activeIdleAppId),
+                    "set-achievement" => IsAchievementId(ReadJsonString(root, "achievementId"))
+                        && IsAchievementAction(ReadJsonString(root, "action"))
+                            ? BuildAchievementState(
+                                steamId,
+                                activeIdleAppId,
+                                ReadJsonString(root, "achievementId"),
+                                ReadJsonString(root, "action"))
+                            : Failure("invalid-request"),
+                    "set-all-achievements" => IsAchievementAction(ReadJsonString(root, "action"))
+                        ? BuildAllAchievementStates(steamId, activeIdleAppId, ReadJsonString(root, "action"))
+                        : Failure("invalid-request"),
+                    "achievement-icon" => IsAchievementId(ReadJsonString(root, "achievementId"))
+                        ? BuildAchievementIcon(steamId, activeIdleAppId, ReadJsonString(root, "achievementId"))
+                        : Failure("invalid-request"),
+                    _ => Failure("invalid-request")
+                };
+                WriteIdleHelper(requestId, result);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine($"Idle command failed: {ex.Message}");
+                if (requestId.Length > 0 && requestId.Length <= 64)
+                {
+                    try { WriteIdleHelper(requestId, Failure("unavailable")); } catch { }
+                }
+            }
+        }
+
+        private static bool TryInitSteam(uint appId, string expectedSteamId)
+        {
+            ConfigureSteamApp(appId);
+            SteamClient.Init(appId);
+            return SteamClient.IsValid && SteamClient.SteamId.Value.ToString() == expectedSteamId;
+        }
+
+        private static int ReadParentProcessId()
+        {
+            string? value = Environment.GetEnvironmentVariable("HOLLOWRUN_PARENT_PID");
+            return int.TryParse(value, out int processId) && processId > 0 ? processId : 0;
+        }
+
+        private static bool IsProcessAlive(int processId)
+        {
+            try
+            {
+                using Process process = Process.GetProcessById(processId);
+                return !process.HasExited;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+            catch
+            {
+                return true;
+            }
+        }
+
+        private static bool IsStopCommand(string command)
+        {
+            return command.Trim().Equals("stop", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string StopRequestPath => Path.Combine(AppContext.BaseDirectory, "stop.request");
+
+        private static void ClearStopRequest()
+        {
+            try
+            {
+                if (File.Exists(StopRequestPath)) File.Delete(StopRequestPath);
+            }
+            catch
+            {
+                // A stale stop file is checked again before the idle loop.
+            }
+        }
+
+        private static bool IsStopRequested()
+        {
+            try
+            {
+                return File.Exists(StopRequestPath);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static bool IsAchievementAction(string? action)
+        {
+            return action == "unlock" || action == "lock";
+        }
+
+        private static bool IsAchievementId(string? achievementId)
+        {
+            return !string.IsNullOrWhiteSpace(achievementId) && achievementId.Length <= 256;
+        }
+
+        private static string ReadJsonString(JsonElement root, string propertyName)
+        {
+            if (!root.TryGetProperty(propertyName, out JsonElement value) || value.ValueKind != JsonValueKind.String)
+            {
+                return "";
+            }
+            return value.GetString() ?? "";
+        }
+
+        private static Dictionary<string, object?> Failure(string reason)
+        {
+            return new Dictionary<string, object?>
+            {
+                ["success"] = false,
+                ["reason"] = reason
+            };
+        }
+
+        private static void WriteJson(object payload)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(payload));
+            Console.Out.Flush();
+        }
+
+        private static void WriteIdleHelper(string requestId, Dictionary<string, object?> payload)
+        {
+            payload["type"] = "helper";
+            payload["requestId"] = requestId;
+            WriteJson(payload);
         }
 
         private static void TryShutdownSteam()
