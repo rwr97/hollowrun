@@ -1,0 +1,15 @@
+export const API_BASE = '/api';
+export const BRAND_LOGO = '/hollowrun.svg';
+export const GAMES_PER_PAGE = 16;
+export const MAX_RECENT_PAGES = 5;
+export const MAX_RECENT_GAMES = GAMES_PER_PAGE * MAX_RECENT_PAGES;
+export const METADATA_CHUNK_SIZE = 4;
+export const NEIGHBOUR_PREFETCH_DELAY_MS = 350;
+export const LIBRARY_REFRESH_INTERVAL_MS = 30000;
+export const CARD_DROP_REFRESH_INTERVAL_MS = 60000;
+export const QUEUE_CARD_DROP_REFRESH_INTERVAL_MS = 60000;
+export const BULK_QUEUE_CARD_DROP_REFRESH_INTERVAL_MS = 120000;
+export const RUNNING_CARD_DROP_CHECK_CONCURRENCY = 4;
+export const MAX_CONCURRENT_CARD_GAMES = 32;
+export const TASK_QUEUE_STORAGE_PREFIX = 'hollowrun.taskQueue';
+export const FAVORITE_GAMES_STORAGE_PREFIX = 'hollowrun.favoriteGames';

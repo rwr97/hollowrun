@@ -1,0 +1,93 @@
+.loading-screen {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  background: var(--bg-app);
+  color: var(--text-muted);
+}
+
+.app-layout {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  width: 100%;
+  max-width: 100vw;
+  height: 100vh;
+  min-width: 0;
+  grid-template-columns:
+    var(--left-panel-width)
+    minmax(0, 1fr)
+    var(--right-panel-width);
+  gap: 12px;
+  padding: 0 7px 12px;
+  overflow: hidden;
+  background: var(--bg-app);
+}
+
+.app-layout.settings-view {
+  grid-template-columns: var(--left-panel-width) minmax(0, 1fr);
+}
+
+.app-layout::before {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  background-image: var(--profile-wallpaper-image, none);
+  background-repeat: no-repeat;
+  background-position: center center;
+  background-size: contain;
+  content: "";
+  filter: saturate(0.88) brightness(0.82) contrast(1.02);
+  opacity: 1;
+  pointer-events: none;
+}
+
+.app-layout.electron-window::before {
+  top: var(--titlebar-height);
+}
+
+.profile-wallpaper-video {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  filter: saturate(0.88) brightness(0.82) contrast(1.02);
+  object-fit: contain;
+  object-position: center center;
+  pointer-events: none;
+}
+
+.app-layout.electron-window .profile-wallpaper-video {
+  top: var(--titlebar-height);
+  height: calc(100% - var(--titlebar-height));
+}
+
+.app-layout > .sidebar-left,
+.app-layout > .main-content,
+.app-layout > .sidebar-right {
+  position: relative;
+  z-index: 1;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: inset 0 0 22px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(2px);
+}
+
+.app-layout.electron-window,
+.loading-screen.electron-window {
+  padding-top: var(--titlebar-height);
+}
+
+.window-drag-region {
+  position: fixed;
+  z-index: 1000;
+  top: 0;
+  right: 138px;
+  left: 0;
+  height: var(--titlebar-height);
+  background: #030405;
+  -webkit-app-region: drag;
+  user-select: none;
+}
