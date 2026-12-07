@@ -1,0 +1,147 @@
+@keyframes search-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes card-scan-sweep {
+  0%,
+  100% {
+    left: 3px;
+    opacity: 0.45;
+  }
+
+  50% {
+    left: calc(100% - 5px);
+    opacity: 1;
+  }
+}
+
+@keyframes card-scan-pulse {
+  0%,
+  70%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+
+  35% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+
+@container main-content (min-width: 720px) {
+  .games-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container main-content (min-width: 860px) {
+  .stats-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container main-content (min-width: 920px) {
+  .games-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container main-content (max-width: 650px) {
+  .achievement-layout { grid-template-columns: 1fr; }
+  .achievement-picker { border-right: 0; border-bottom: 1px solid var(--border-color); }
+  .achievement-game-list { max-height: 220px; }
+  .achievement-detail { min-height: 330px; padding: 18px; }
+  .ranking-warning { flex-wrap: wrap; }
+  .achievement-edit-mode-btn { margin-left: 35px; }
+  .achievement-bulk-actions { flex-wrap: wrap; }.achievement-bulk-actions > span { width: 100%; }
+
+  .settings-card-heading {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .settings-status {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .settings-notice {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .stat-card {
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .stat-icon-wrapper {
+    width: 28px;
+    height: 28px;
+    flex-basis: 28px;
+  }
+
+  .game-info {
+    padding: 10px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .app-layout {
+    gap: 8px;
+    padding-right: 5px;
+    padding-bottom: 8px;
+    padding-left: 5px;
+  }
+
+  .sidebar-left {
+    padding-right: 5px;
+    padding-left: 5px;
+  }
+
+  .sidebar-right {
+    padding-right: 7px;
+    padding-left: 7px;
+  }
+}
+
+@media (max-height: 820px) {
+  .sidebar-left {
+    padding-top: 18px;
+  }
+
+  .brand-section {
+    margin-bottom: 22px;
+  }
+
+  .sidebar-right {
+    padding-top: 15px;
+  }
+
+  .panel-card {
+    padding-bottom: 13px;
+  }
+
+  .session-stat-list {
+    gap: 6px;
+    margin-top: 12px;
+  }
+
+  .task-section {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
