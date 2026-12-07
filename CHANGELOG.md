@@ -2,6 +2,18 @@
 
 All notable user-facing changes to HollowRun are documented here.
 
+## 2.0.8 - 2026-12-08
+
+### Fixed
+
+- Quitting HollowRun stops idle workers and clears Steam's in-game status instead of leaving games running.
+- Stop and Stop All shut the Steamworks session down on Windows, so Steam leaves in-game promptly.
+- Achievement counts, icons, and lock or unlock actions request current stats before they read or write.
+- Loading achievements for a game that is already idling uses the live idle worker instead of a second Steamworks client.
+- Counter-Strike (AppID 10) appears in the library, favorites, card drops, and Achievement Manager. Spacewar and the Steamworks redistributables stay hidden.
+- Card drops, achievements, and profile backgrounds use the Steam account that is signed in, and no longer fall back to the previous account when Steam is closed.
+- Steam profile backgrounds, including animated ones, fit inside the window. The mini-profile card still fills its frame.
+
 ## 2.0.7 - 2026-11-26
 
 ### Fixed
