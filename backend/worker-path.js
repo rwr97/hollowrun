@@ -59,6 +59,10 @@ export function getIdleWorkerDirectory(userDataDirectory, appId) {
   return getWorkerDirectory(userDataDirectory, `app_${appId}`);
 }
 
+export function getAchievementWorkerDirectory(userDataDirectory, appId) {
+  return getWorkerDirectory(userDataDirectory, `achievement_${appId}`);
+}
+
 export function getWorkerDirectory(userDataDirectory, workerDirectoryName) {
   return path.join(userDataDirectory, 'workers', workerDirectoryName);
 }

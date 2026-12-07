@@ -1,8 +1,20 @@
 export const MAX_APP_ID = 0xFFFFFFFF;
 export const MAX_IDLE_SESSIONS = 32;
 
+// AppID 10 is Counter-Strike. Exclude known non-games explicitly instead of
+// dropping every id at or below 10.
+// 5 Dedicated Server, 7 Steam Client, 8 winui2, 9 ValveTestApp9,
+// 480 Spacewar, 228980 Steamworks Common Redistributables.
+export const EXCLUDED_NON_GAME_APP_IDS = new Set([5, 7, 8, 9, 480, 228980]);
+
 const MAX_GAME_NAME_LENGTH = 120;
-const BLOCKED_IDLE_APP_IDS = new Set([480]);
+
+export function isUsableGameAppId(appId) {
+  return Number.isSafeInteger(appId)
+    && appId > 0
+    && appId <= MAX_APP_ID
+    && !EXCLUDED_NON_GAME_APP_IDS.has(appId);
+}
 
 export function isPlaceholderGameName(value, appId) {
   const name = typeof value === 'string' ? value.trim() : '';
@@ -27,7 +39,7 @@ export function parseAppId(value) {
 
 export function parseIdleAppId(value) {
   const appId = parseAppId(value);
-  return appId !== null && !BLOCKED_IDLE_APP_IDS.has(appId) ? appId : null;
+  return appId !== null && isUsableGameAppId(appId) ? appId : null;
 }
 
 export function normalizeGameName(value, appId) {

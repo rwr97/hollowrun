@@ -55,7 +55,7 @@ internal static partial class SteamCommunityCardDrops
         {
             if (!HasDropsRemaining(row)) continue;
             uint? appId = GetRowAppId(row);
-            if (appId is null || appId <= 10) continue;
+            if (appId is null || !SteamAppIds.IsGame(appId.Value)) continue;
             games.Add(new(appId.Value, GetRowDropCount(row)));
         }
 

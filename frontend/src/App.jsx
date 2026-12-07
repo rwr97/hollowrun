@@ -13,6 +13,7 @@ import {
   getLastPlayedTime,
   getPaginationItems,
   hasPlaceholderGameName,
+  isUsableGameAppId,
   normalizeCardDropGames,
   parseStoredTaskQueue
 } from './app-utils.js';
@@ -103,7 +104,7 @@ function readFavoriteGames(steamId) {
     const stored = JSON.parse(localStorage.getItem(`${FAVORITE_GAMES_STORAGE_PREFIX}.${steamId}`) || '[]');
     return Array.from(new Set((Array.isArray(stored) ? stored : [])
       .map(Number)
-      .filter(appId => Number.isSafeInteger(appId) && appId > 10)));
+      .filter(appId => isUsableGameAppId(appId))));
   } catch {
     return [];
   }
@@ -171,7 +172,7 @@ export default function App() {
 
     return Array.from(new Set(sessions
       .map(session => Number(session?.appId))
-      .filter(appId => Number.isSafeInteger(appId) && appId > 10 && !queueManagedAppIds.has(appId))))
+      .filter(appId => isUsableGameAppId(appId) && !queueManagedAppIds.has(appId))))
       .sort((left, right) => left - right)
       .join(',');
   }, [bulkQueueAppIds, isQueueActive, queueCurrentAppId, sessions]);
@@ -560,7 +561,7 @@ export default function App() {
 
   const refreshCardDropGame = useCallback(async appId => {
     const normalizedAppId = Number(appId);
-    if (!Number.isSafeInteger(normalizedAppId) || normalizedAppId <= 10) return null;
+    if (!isUsableGameAppId(normalizedAppId)) return null;
     if (cardDropChecksInFlight.current.has(normalizedAppId)) return null;
     cardDropChecksInFlight.current.add(normalizedAppId);
 
@@ -652,7 +653,7 @@ export default function App() {
     const appIds = manuallyRunningAppIdsKey
       .split(',')
       .map(Number)
-      .filter(appId => Number.isSafeInteger(appId) && appId > 10);
+      .filter(appId => isUsableGameAppId(appId));
     if (appIds.length === 0) return undefined;
 
     let cancelled = false;
