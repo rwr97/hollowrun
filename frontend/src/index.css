@@ -139,30 +139,37 @@ select:focus-visible {
 .app-layout::before {
   position: absolute;
   z-index: 0;
-  inset: var(--titlebar-height) 0 0;
+  inset: 0;
   background-image: var(--profile-wallpaper-image, none);
-  background-position: center 18%;
-  background-size: cover;
+  background-repeat: no-repeat;
+  background-position: center center;
+  background-size: contain;
   content: "";
   filter: saturate(0.88) brightness(0.82) contrast(1.02);
   opacity: 1;
   pointer-events: none;
 }
 
+.app-layout.electron-window::before {
+  top: var(--titlebar-height);
+}
+
 .profile-wallpaper-video {
   position: absolute;
   z-index: 0;
-  top: var(--titlebar-height);
-  right: 0;
-  bottom: 0;
-  left: 0;
+  inset: 0;
   width: 100%;
-  height: calc(100% - var(--titlebar-height));
+  height: 100%;
   border: 0;
   filter: saturate(0.88) brightness(0.82) contrast(1.02);
-  object-fit: cover;
-  object-position: center 18%;
+  object-fit: contain;
+  object-position: center center;
   pointer-events: none;
+}
+
+.app-layout.electron-window .profile-wallpaper-video {
+  top: var(--titlebar-height);
+  height: calc(100% - var(--titlebar-height));
 }
 
 .app-layout > .sidebar-left,
