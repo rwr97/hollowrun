@@ -8,6 +8,9 @@ function createDefaultSettings() {
     version: SETTINGS_VERSION,
     diagnostics: {
       autoSendCrashReports: false
+    },
+    updates: {
+      automaticUpdates: true
     }
   };
 }
@@ -20,6 +23,9 @@ function normalizeSettings(value) {
     version: SETTINGS_VERSION,
     diagnostics: {
       autoSendCrashReports: value.diagnostics?.autoSendCrashReports === true
+    },
+    updates: {
+      automaticUpdates: value.updates?.automaticUpdates !== false
     }
   };
 }

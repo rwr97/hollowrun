@@ -66,6 +66,14 @@ let portableUpdateStatePath = null;
 let portableUpdateError = null;
 let portableUpdateErrorShown = false;
 let portableUpdateHandoffStarted = false;
+let pendingAvailableVersion = null;
+let pendingAvailableForce = false;
+let activeAvailablePromptVersion = null;
+let declinedAvailableVersion = null;
+let updateDownloadRequested = false;
+let updateErrorShown = false;
+let updateReadyPromptPending = false;
+let pendingInstalledNotice = null;
 let startupState = {
   progress: 8,
   action: 'Preparing application window...'
@@ -107,6 +115,9 @@ function getPublicSettings() {
       restartRequired: crashReportingConfig.configured && (
         autoSendCrashReports ? !reportingActive : reportingInitialized
       )
+    },
+    updates: {
+      automaticUpdates: appSettings.updates?.automaticUpdates !== false
     }
   };
 }
@@ -141,7 +152,8 @@ ipcMain.handle('app:clear-cache-and-restart', async () => {
 
 ipcMain.handle('app:check-for-updates', async () => {
   if (!app.isPackaged || process.platform !== 'win32') return { status: 'unsupported' };
-  if (isPortableBuild()) return checkForPortableUpdate();
+  declinedAvailableVersion = null;
+  if (isPortableBuild()) return checkForPortableUpdate({ interactive: true });
   if (!isAutoUpdateSupported()) return { status: 'unsupported' };
   if (downloadedUpdateVersion) {
     promptForDownloadedUpdate();
@@ -192,19 +204,21 @@ ipcMain.handle('settings:set-crash-reports', async (_event, enabled) => {
   return getPublicSettings();
 });
 
-ipcMain.handle('app:restart', async () => {
-  if (downloadedUpdateVersion && isPortableBuild()) {
-    recordPendingUpdateNotice(downloadedUpdateVersion);
-    await startPortableUpdateHandoff();
-    setImmediate(() => app.quit());
-    return true;
-  }
-  if (downloadedUpdateVersion && isAutoUpdateSupported()) {
-    recordPendingUpdateNotice(downloadedUpdateVersion);
-    autoUpdater.quitAndInstall();
-    return true;
-  }
+ipcMain.handle('settings:set-automatic-updates', async (_event, enabled) => {
+  if (typeof enabled !== 'boolean') throw new TypeError('Automatic update preference must be a boolean.');
 
+  appSettings = writeSettings(settingsFile, {
+    ...appSettings,
+    updates: {
+      ...appSettings.updates,
+      automaticUpdates: enabled
+    }
+  });
+  if (enabled) startUpdateCheck();
+  return getPublicSettings();
+});
+
+ipcMain.handle('app:restart', async () => {
   const relaunchOptions = getPortableRelaunchOptions({
     isPackaged: app.isPackaged,
     platform: process.platform,
@@ -225,13 +239,12 @@ if (!app.isPackaged) {
 }
 
 function promptForDownloadedUpdate() {
-  if (
-    !downloadedUpdateVersion
-    || isUpdatePromptVisible
-    || !backendReady
-    || !mainWindow
-    || mainWindow.isDestroyed()
-  ) return;
+  if (!downloadedUpdateVersion) return;
+  if (isUpdatePromptVisible) {
+    updateReadyPromptPending = true;
+    return;
+  }
+  if (!backendReady || !mainWindow || mainWindow.isDestroyed()) return;
 
   if (mainWindow.webContents.getURL() !== SERVER_URL) {
     mainWindow.webContents.once('did-finish-load', promptForDownloadedUpdate);
@@ -244,10 +257,10 @@ function promptForDownloadedUpdate() {
   dialog.showMessageBox(mainWindow, {
     type: 'info',
     title: 'HollowRun Update Ready',
-    message: `HollowRun ${version} has been downloaded.`,
+    message: `HollowRun ${version} is downloaded and waiting for you.`,
     detail: portableBuild
-      ? 'Restart now to replace the portable executable at its current location, or choose Later to keep working. The update will apply when you next close HollowRun.'
-      : 'Restart now to install it, or choose Later to keep working. The update will install when you next close HollowRun.',
+      ? 'Restart now to replace the portable executable. Later keeps the version you are using. HollowRun does not install an update when it closes.'
+      : 'Restart now to install it. Later keeps the version you are using. HollowRun does not install an update when it closes.',
     buttons: ['Restart now', 'Later'],
     defaultId: 0,
     cancelId: 1,
@@ -278,6 +291,130 @@ function promptForDownloadedUpdate() {
     console.error(`Could not show the update prompt: ${error.message}`);
   }).finally(() => {
     isUpdatePromptVisible = false;
+    flushQueuedUpdatePrompt();
+  });
+}
+
+function automaticUpdatesEnabled() {
+  return appSettings.updates?.automaticUpdates !== false;
+}
+
+function flushQueuedUpdatePrompt() {
+  if (pendingInstalledNotice) {
+    presentInstalledUpdateNotice();
+    return;
+  }
+  if (updateReadyPromptPending) {
+    updateReadyPromptPending = false;
+    promptForDownloadedUpdate();
+    return;
+  }
+
+  if (!pendingAvailableVersion || pendingAvailableVersion === activeAvailablePromptVersion) return;
+  const version = pendingAvailableVersion;
+  const force = pendingAvailableForce;
+  pendingAvailableVersion = null;
+  pendingAvailableForce = false;
+  promptForAvailableUpdate(version, { force });
+}
+
+function promptForAvailableUpdate(version, { force = false } = {}) {
+  if (!version) return;
+  if (downloadedUpdateVersion === version) {
+    promptForDownloadedUpdate();
+    return;
+  }
+  if (isUpdateDownloading && availableUpdateVersion === version) return;
+  if (!force && declinedAvailableVersion === version) return;
+
+  if (isUpdatePromptVisible || !backendReady || !mainWindow || mainWindow.isDestroyed()) {
+    pendingAvailableVersion = version;
+    pendingAvailableForce = force;
+    return;
+  }
+
+  if (mainWindow.webContents.getURL() !== SERVER_URL) {
+    pendingAvailableVersion = version;
+    pendingAvailableForce = force;
+    mainWindow.webContents.once('did-finish-load', () => {
+      const queuedVersion = pendingAvailableVersion;
+      const queuedForce = pendingAvailableForce;
+      pendingAvailableVersion = null;
+      pendingAvailableForce = false;
+      promptForAvailableUpdate(queuedVersion, { force: queuedForce });
+    });
+    return;
+  }
+
+  pendingAvailableVersion = null;
+  pendingAvailableForce = false;
+  isUpdatePromptVisible = true;
+  activeAvailablePromptVersion = version;
+  dialog.showMessageBox(mainWindow, {
+    type: 'info',
+    title: 'HollowRun Update Available',
+    message: `HollowRun ${version} is available.`,
+    detail: 'Update now downloads it. HollowRun asks again before installing, and closing the app does not install the update.',
+    buttons: ['Update now', 'Later', 'View release'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true
+  }).then(({ response }) => {
+    if (response === 2) {
+      declinedAvailableVersion = version;
+      return shell.openExternal(`${RELEASES_URL}/tag/${encodeURIComponent(version)}`);
+    }
+    if (response !== 0) {
+      declinedAvailableVersion = version;
+      return undefined;
+    }
+    declinedAvailableVersion = null;
+    return startConfirmedUpdateDownload(version);
+  }).catch((error) => {
+    console.error(`Could not show the update prompt: ${error.message}`);
+  }).finally(() => {
+    isUpdatePromptVisible = false;
+    flushQueuedUpdatePrompt();
+  });
+}
+
+function startConfirmedUpdateDownload(version) {
+  availableUpdateVersion = version;
+  if (isPortableBuild()) {
+    if (!portableUpdateManifest || portableUpdateManifest.version !== version) return;
+    beginPortableDownload(portableUpdateManifest);
+    return;
+  }
+  if (!isAutoUpdateSupported() || isUpdateDownloading) return;
+
+  configureAutoUpdater();
+  updateErrorShown = false;
+  updateDownloadRequested = true;
+  isUpdateDownloading = true;
+  autoUpdater.downloadUpdate().catch((error) => {
+    isUpdateDownloading = false;
+    updateDownloadRequested = false;
+    showConfirmedUpdateError(error);
+  });
+}
+
+function showConfirmedUpdateError(error) {
+  if (updateErrorShown || !backendReady || !mainWindow || mainWindow.isDestroyed()) return;
+  updateErrorShown = true;
+  const detail = error?.message || 'HollowRun could not download the update.';
+  dialog.showMessageBox(mainWindow, {
+    type: 'warning',
+    title: 'HollowRun Update Failed',
+    message: 'HollowRun could not download the update.',
+    detail: `${detail}\n\nYou can retry from Settings or use View releases.`,
+    buttons: ['Close', 'View releases'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true
+  }).then(({ response }) => {
+    if (response === 1) shell.openExternal(RELEASES_URL);
+  }).catch((dialogError) => {
+    console.error(`Could not show the update error: ${dialogError.message}`);
   });
 }
 
@@ -299,12 +436,13 @@ function configureAutoUpdater() {
   if (!isAutoUpdateSupported() || autoUpdaterConfigured) return false;
 
   autoUpdaterConfigured = true;
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.on('update-available', (info) => {
     availableUpdateVersion = info.version;
-    isUpdateDownloading = true;
-    console.log(`HollowRun ${info.version} is available; downloading in the background.`);
+    isUpdateDownloading = false;
+    console.log(`HollowRun ${info.version} is available.`);
+    promptForAvailableUpdate(info.version);
   });
   autoUpdater.on('update-not-available', () => {
     availableUpdateVersion = null;
@@ -314,11 +452,15 @@ function configureAutoUpdater() {
   autoUpdater.on('update-downloaded', (info) => {
     downloadedUpdateVersion = info.version;
     isUpdateDownloading = false;
+    updateDownloadRequested = false;
     promptForDownloadedUpdate();
   });
   autoUpdater.on('error', (error) => {
     isUpdateDownloading = false;
     console.warn(`HollowRun update check failed: ${error.message}`);
+    if (!updateDownloadRequested) return;
+    updateDownloadRequested = false;
+    showConfirmedUpdateError(error);
   });
 
   return true;
@@ -342,7 +484,37 @@ function requestUpdateCheck() {
   return currentCheck;
 }
 
-async function checkForPortableUpdate() {
+function beginPortableDownload(manifest) {
+  if (!manifest || portableUpdateDownloadPromise) return;
+  const userDataPath = app.getPath('userData');
+  const fetchImpl = (url, options) => net.fetch(url, options);
+  isUpdateDownloading = true;
+  portableUpdateError = null;
+  portableUpdateErrorShown = false;
+  portableUpdateDownloadPromise = portableUpdater.downloadPortableUpdate(
+    manifest,
+    userDataPath,
+    fetchImpl
+  ).then((downloaded) => {
+    portableUpdateFilePath = downloaded.updateFilePath;
+    portableUpdateStatePath = downloaded.pendingFilePath;
+    downloadedUpdateVersion = manifest.version;
+    isUpdateDownloading = false;
+    portableUpdateError = null;
+    promptForDownloadedUpdate();
+  }).catch((error) => {
+    isUpdateDownloading = false;
+    portableUpdateError = error;
+    portableUpdateManifest = null;
+    availableUpdateVersion = null;
+    console.warn(`HollowRun portable update download failed: ${error.message}`);
+    showPortableUpdateDownloadError();
+  }).finally(() => {
+    portableUpdateDownloadPromise = null;
+  });
+}
+
+async function checkForPortableUpdate({ interactive = false } = {}) {
   if (!isPortableBuild()) return { status: 'unsupported' };
   if (downloadedUpdateVersion && portableUpdateFilePath) {
     promptForDownloadedUpdate();
@@ -380,32 +552,8 @@ async function checkForPortableUpdate() {
 
     portableUpdateManifest = result.manifest;
     availableUpdateVersion = result.manifest.version;
-    isUpdateDownloading = true;
-    portableUpdateError = null;
-    portableUpdateErrorShown = false;
-    portableUpdateDownloadPromise = portableUpdater.downloadPortableUpdate(
-      result.manifest,
-      userDataPath,
-      fetchImpl
-    ).then((downloaded) => {
-      portableUpdateFilePath = downloaded.updateFilePath;
-      portableUpdateStatePath = downloaded.pendingFilePath;
-      downloadedUpdateVersion = result.manifest.version;
-      isUpdateDownloading = false;
-      portableUpdateError = null;
-      promptForDownloadedUpdate();
-    }).catch((error) => {
-      isUpdateDownloading = false;
-      portableUpdateError = error;
-      portableUpdateManifest = null;
-      availableUpdateVersion = null;
-      console.warn(`HollowRun portable update download failed: ${error.message}`);
-      showPortableUpdateDownloadError();
-    }).finally(() => {
-      portableUpdateDownloadPromise = null;
-    });
-
-    return { status: 'downloading', version: result.manifest.version };
+    promptForAvailableUpdate(result.manifest.version, { force: interactive });
+    return { status: 'available', version: result.manifest.version };
   })();
 
   portableUpdateCheckPromise = currentCheck;
@@ -574,23 +722,41 @@ async function showUpdateReleaseNotice() {
     }
   }
 
+  pendingInstalledNotice = { version, releaseDescription };
+  presentInstalledUpdateNotice();
+}
+
+function presentInstalledUpdateNotice() {
+  if (!pendingInstalledNotice || isUpdatePromptVisible || !mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.webContents.getURL() !== SERVER_URL) {
+    mainWindow.webContents.once('did-finish-load', presentInstalledUpdateNotice);
+    return;
+  }
+
+  const notice = pendingInstalledNotice;
+  pendingInstalledNotice = null;
+  isUpdatePromptVisible = true;
   dialog.showMessageBox(mainWindow, {
     type: 'info',
     title: 'HollowRun Updated',
-    message: `HollowRun has been updated to v${version}.`,
-    detail: releaseDescription,
+    message: `HollowRun ${notice.version} is now installed.`,
+    detail: notice.releaseDescription,
     buttons: ['View release', 'Close'],
     defaultId: 0,
     cancelId: 1,
     noLink: true
   }).then(({ response }) => {
-    if (response === 0) shell.openExternal(`${RELEASES_URL}/tag/${encodeURIComponent(version)}`);
+    if (response === 0) shell.openExternal(`${RELEASES_URL}/tag/${encodeURIComponent(notice.version)}`);
   }).catch(error => {
     console.error(`Could not show the update notice: ${error.message}`);
+  }).finally(() => {
+    isUpdatePromptVisible = false;
+    flushQueuedUpdatePrompt();
   });
 }
 
 function startUpdateCheck() {
+  if (!automaticUpdatesEnabled()) return;
   if (isPortableBuild()) {
     checkForPortableUpdate().catch((error) => {
       console.warn(`HollowRun portable update check failed: ${error.message}`);
@@ -894,6 +1060,7 @@ app.whenReady().then(async () => {
     loadWindowContent();
     cleanupSuccessfulPortableUpdate();
     showPortableUpdateDownloadError();
+    flushQueuedUpdatePrompt();
     promptForDownloadedUpdate();
     showUpdateReleaseNotice();
   } else {
@@ -1000,19 +1167,6 @@ function shutdownBackendProcess(child) {
 
 app.on('before-quit', (event) => {
   isQuitting = true;
-  if (!isPortableBuild() && downloadedUpdateVersion) {
-    recordPendingUpdateNotice(downloadedUpdateVersion);
-  }
-  if (isPortableBuild() && downloadedUpdateVersion && !portableUpdateHandoffStarted) {
-    try {
-      recordPendingUpdateNotice(downloadedUpdateVersion);
-      startPortableUpdateHandoff().catch((error) => {
-        console.error(`Could not start the portable update helper on exit: ${error.message}`);
-      });
-    } catch (error) {
-      console.error(`Could not start the portable update helper on exit: ${error.message}`);
-    }
-  }
   if (serverProcess && !backendShutdownStarted) {
     event.preventDefault();
     backendShutdownStarted = true;
