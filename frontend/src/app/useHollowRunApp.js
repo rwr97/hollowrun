@@ -113,6 +113,9 @@ export function useHollowRunApp() {
           reportingConfigured: false,
           reportingActive: false,
           restartRequired: false
+        },
+        updates: {
+          automaticUpdates: true
         }
       });
       return undefined;
@@ -129,6 +132,32 @@ export function useHollowRunApp() {
       cancelled = true;
     };
   }, []);
+
+  const handleToggleAutomaticUpdates = async enabled => {
+    setSettingsPendingAction('toggle-updates');
+    setSettingsFeedback(null);
+    try {
+      if (!window.hollowrun?.setAutomaticUpdates) {
+        setAppSettings(previous => ({
+          ...previous,
+          updates: { automaticUpdates: enabled }
+        }));
+      } else {
+        setAppSettings(await window.hollowrun.setAutomaticUpdates(enabled));
+      }
+      setSettingsFeedback({
+        area: 'updates',
+        type: 'success',
+        text: enabled
+          ? 'Automatic updates are on. HollowRun will ask you to confirm before it downloads or installs a new version.'
+          : 'Automatic updates are off. Use Check for updates when you want to look for a new version.'
+      });
+    } catch (error) {
+      setSettingsFeedback({ area: 'updates', type: 'error', text: error.message });
+    } finally {
+      setSettingsPendingAction(null);
+    }
+  };
 
   const handleToggleCrashReports = async enabled => {
     setSettingsPendingAction('toggle');
@@ -181,37 +210,49 @@ export function useHollowRunApp() {
       const result = await window.hollowrun.checkForUpdates();
       if (result?.status === 'current') {
         setSettingsFeedback({
+          area: 'updates',
           type: 'success',
           text: `HollowRun is up to date${result.version ? ` (v${result.version})` : ''}.`
         });
-      } else if (['available', 'downloading'].includes(result?.status)) {
+      } else if (result?.status === 'available') {
         setSettingsFeedback({
+          area: 'updates',
           type: 'success',
-          text: `HollowRun ${result.version ? `v${result.version} ` : ''}is downloading. You will be prompted to restart when it is ready.`
+          text: `HollowRun ${result.version ? `v${result.version} ` : ''}is available. Confirm the update prompt before it downloads.`
+        });
+      } else if (result?.status === 'downloading') {
+        setSettingsFeedback({
+          area: 'updates',
+          type: 'success',
+          text: `HollowRun ${result.version ? `v${result.version} ` : ''}is downloading. HollowRun will ask you to restart before it installs.`
         });
       } else if (result?.status === 'downloaded') {
         setSettingsFeedback({
+          area: 'updates',
           type: 'success',
-          text: `HollowRun v${result.version} is ready to install. Choose Restart now in the update prompt.`
+          text: `HollowRun v${result.version} is ready. Choose Restart now in the update prompt to install it.`
         });
       } else if (result?.status === 'unsupported') {
         setSettingsFeedback({
+          area: 'updates',
           type: 'info',
-          text: 'Automatic updates are available in packaged Windows builds. Use View releases for manual downloads.'
+          text: 'Update checks are available in packaged Windows builds. Use View releases for manual downloads.'
         });
       } else if (result?.status === 'unavailable') {
         setSettingsFeedback({
+          area: 'updates',
           type: 'info',
           text: 'Portable update metadata is not published for this release yet. Use View releases for manual downloads.'
         });
       } else {
         setSettingsFeedback({
+          area: 'updates',
           type: 'error',
           text: result?.message || 'HollowRun could not check for updates.'
         });
       }
     } catch (error) {
-      setSettingsFeedback({ type: 'error', text: error.message });
+      setSettingsFeedback({ area: 'updates', type: 'error', text: error.message });
     } finally {
       setSettingsPendingAction(null);
     }
@@ -1387,6 +1428,7 @@ export function useHollowRunApp() {
     profileMenuRef,
     isBulkQueueActive,
     isAnyQueueActive,
+    handleToggleAutomaticUpdates,
     handleToggleCrashReports,
     handleRestartApp,
     handleClearCache,

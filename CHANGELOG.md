@@ -4,6 +4,10 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## 2.0.8 - 2026-12-08
 
+### Added
+
+- Added an Automatic updates switch in Settings. It is on by default. HollowRun asks before it downloads a new version and asks again before it installs. Closing the app no longer installs an update. After installation, the next startup says the new version is installed and shows its release notes.
+
 ### Fixed
 
 - Quitting HollowRun stops idle workers and clears Steam's in-game status instead of leaving games running.
