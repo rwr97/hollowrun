@@ -49,17 +49,16 @@ complete build notes.
 ## Updates
 
 Windows installer and portable builds can check GitHub Releases for a newer
-version. Automatic updates are on by default: HollowRun checks when it starts,
-asks you to confirm before downloading, and asks again before installing.
-Closing HollowRun does not install an update. Turn this off under
-**Settings → Updates**. **Check for updates** still looks for a new version
-when automatic updates are off, and it still waits for confirmation. After you
-install an update, the next startup says the new version is installed and shows
-its GitHub release notes. The portable build replaces its executable at the
-same location only after that confirmation. **View releases** remains available
-for manual downloads. Settings also includes a maintenance action that clears
-cached app data and restarts HollowRun while preserving preferences and local
-favorites.
+version. **Settings → Updates → Automatic updates** is on by default. HollowRun
+then checks when it starts. It asks you to confirm before downloading, and asks
+again before installing. Closing HollowRun does not install an update. Turn
+automatic updates off to check only when you choose. **Check for updates**
+still waits for the same confirmation. After you install an update, the next
+startup says the new version is installed and shows its GitHub release notes.
+The portable build replaces its executable at the same location only after you
+confirm. **View releases** remains available for manual downloads. Settings also
+includes a maintenance action that clears cached app data and restarts
+HollowRun while preserving preferences and local favorites.
 
 The first updater-enabled release is 2.0.5, which is newer than the previous
 2.0.4 release so existing installs can discover it.
