@@ -37,6 +37,7 @@ export default function App() {
             settings={app.appSettings}
             pendingAction={app.settingsPendingAction}
             feedback={app.settingsFeedback}
+            onToggleAutomaticUpdates={app.handleToggleAutomaticUpdates}
             onToggleReports={app.handleToggleCrashReports}
             onRestart={app.handleRestartApp}
             onCheckForUpdates={app.handleCheckForUpdates}

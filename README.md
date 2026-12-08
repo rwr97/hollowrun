@@ -48,14 +48,16 @@ complete build notes.
 
 ## Updates
 
-Windows installer and portable builds check GitHub Releases when HollowRun
-starts and download available updates in the background. When a download
-finishes, HollowRun offers to restart and install it; otherwise it applies when
-HollowRun next closes. The portable build replaces its executable at the same
-location. Use **Settings → Updates → Check for updates** to check manually and
-see whether you are up to date. **View releases** remains available for manual
-downloads. After an update, the next startup shows the new version and its
-GitHub release notes. Settings also includes a maintenance action that clears
+Windows installer and portable builds can check GitHub Releases for a newer
+version. Automatic updates are on by default: HollowRun checks when it starts,
+asks you to confirm before downloading, and asks again before installing.
+Closing HollowRun does not install an update. Turn this off under
+**Settings → Updates**. **Check for updates** still looks for a new version
+when automatic updates are off, and it still waits for confirmation. After you
+install an update, the next startup says the new version is installed and shows
+its GitHub release notes. The portable build replaces its executable at the
+same location only after that confirmation. **View releases** remains available
+for manual downloads. Settings also includes a maintenance action that clears
 cached app data and restarts HollowRun while preserving preferences and local
 favorites.
 
