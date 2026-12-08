@@ -6,7 +6,12 @@ All notable user-facing changes to HollowRun are documented here.
 
 ### Added
 
-- Added an Automatic updates switch in Settings. It is on by default. HollowRun asks before it downloads a new version and asks again before it installs. Closing the app no longer installs an update. After installation, the next startup says the new version is installed and shows its release notes.
+- Added an Automatic updates switch in Settings. It is on by default. Turn it off to check for a new version only when you choose.
+
+### Changed
+
+- HollowRun asks you to confirm before it downloads a new version, and asks again before it installs. Closing the app no longer installs an update.
+- After an update is installed, the next startup says the new version is installed and shows its release notes.
 
 ### Fixed
 
