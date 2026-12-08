@@ -1,9 +1,10 @@
-import { Bug, Database, ExternalLink, RotateCw, Send, ShieldCheck } from 'lucide-react';
+import { Bug, Database, Download, ExternalLink, RotateCw, Send, ShieldCheck } from 'lucide-react';
 
 export default function SettingsView({
   settings,
   pendingAction,
   feedback,
+  onToggleAutomaticUpdates,
   onToggleReports,
   onRestart,
   onCheckForUpdates,
@@ -17,6 +18,9 @@ export default function SettingsView({
   const active = diagnostics?.reportingActive === true;
   const restartRequired = diagnostics?.restartRequired === true;
   const isBusy = Boolean(pendingAction);
+  const automaticUpdates = settings?.updates?.automaticUpdates !== false;
+  const updateFeedback = feedback?.area === 'updates' ? feedback : null;
+  const settingsFeedback = feedback?.area === 'updates' ? null : feedback;
   const status = !settings
     ? 'Loading...'
     : !configured
@@ -29,6 +33,66 @@ export default function SettingsView({
 
   return (
     <section className="settings-page" aria-label="HollowRun settings">
+      <div className="settings-card">
+        <div className="settings-card-heading">
+          <span className="settings-card-icon"><Download size={20} /></span>
+          <div>
+            <h2>Updates</h2>
+            <p>HollowRun downloads and installs a new version only after you confirm.</p>
+          </div>
+          <span className={`settings-status ${automaticUpdates ? 'active' : ''}`}>{automaticUpdates ? 'On' : 'Off'}</span>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-copy">
+            <label htmlFor="automatic-updates">Automatic updates</label>
+            <p>On by default. HollowRun checks when it starts, then asks before downloading and again before installing. Turn this off to check only when you choose. Closing the app never installs an update.</p>
+          </div>
+          <button
+            type="button"
+            id="automatic-updates"
+            className={`settings-toggle ${automaticUpdates ? 'enabled' : ''}`}
+            role="switch"
+            aria-checked={automaticUpdates}
+            aria-label="Automatic updates"
+            disabled={!settings || isBusy}
+            onClick={() => onToggleAutomaticUpdates(!automaticUpdates)}
+          >
+            <span aria-hidden="true" />
+          </button>
+        </div>
+
+        {updateFeedback && (
+          <div className={`settings-feedback ${updateFeedback.type}`} role="status">
+            {updateFeedback.text}
+          </div>
+        )}
+
+        <div className="settings-actions">
+          <button
+            type="button"
+            disabled={isBusy || !window.hollowrun?.checkForUpdates}
+            onClick={onCheckForUpdates}
+          >
+            <RotateCw size={14} /> {pendingAction === 'update' ? 'Checking...' : 'Check for updates'}
+          </button>
+          <button
+            type="button"
+            disabled={!window.hollowrun?.openRepositoryPage}
+            onClick={() => window.hollowrun.openRepositoryPage()}
+          >
+            <ExternalLink size={14} /> GitHub repo
+          </button>
+          <button
+            type="button"
+            disabled={!window.hollowrun?.openReleasesPage}
+            onClick={() => window.hollowrun.openReleasesPage()}
+          >
+            <ExternalLink size={14} /> View releases
+          </button>
+        </div>
+      </div>
+
       <div className="settings-card">
         <div className="settings-card-heading">
           <span className="settings-card-icon"><ShieldCheck size={20} /></span>
@@ -90,37 +154,6 @@ export default function SettingsView({
           </div>
         )}
 
-        <div className="settings-report-details">
-          <div className="settings-detail-title"><RotateCw size={15} /> Updates</div>
-          <p>
-            Installer and portable versions check for updates when HollowRun starts and download them in the background.
-            Portable updates replace the executable at its current location after restart.
-          </p>
-          <div className="settings-actions">
-            <button
-              type="button"
-              disabled={isBusy || !window.hollowrun?.checkForUpdates}
-              onClick={onCheckForUpdates}
-            >
-              <RotateCw size={14} /> {pendingAction === 'update' ? 'Checking...' : 'Check for updates'}
-            </button>
-            <button
-              type="button"
-              disabled={!window.hollowrun?.openRepositoryPage}
-              onClick={() => window.hollowrun.openRepositoryPage()}
-            >
-              <ExternalLink size={14} /> GitHub repo
-            </button>
-            <button
-              type="button"
-              disabled={!window.hollowrun?.openReleasesPage}
-              onClick={() => window.hollowrun.openReleasesPage()}
-            >
-              <ExternalLink size={14} /> View releases
-            </button>
-          </div>
-        </div>
-
         {restartRequired && (
           <div className="settings-notice" role="status">
             <span>Your preference is saved. Restart HollowRun to {enabled ? 'start' : 'fully stop'} reporting.</span>
@@ -130,9 +163,9 @@ export default function SettingsView({
           </div>
         )}
 
-        {feedback && (
-          <div className={`settings-feedback ${feedback.type}`} role="status">
-            {feedback.text}
+        {settingsFeedback && (
+          <div className={`settings-feedback ${settingsFeedback.type}`} role="status">
+            {settingsFeedback.text}
           </div>
         )}
 
