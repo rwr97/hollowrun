@@ -26,7 +26,13 @@ export const runtime = {
     lastAccepted: 0,
     lastError: null,
     timer: null,
-    inFlight: null
+    inFlight: null,
+    process: null,
+    workerDir: '',
+    stopRequested: false,
+    killTimer: null,
+    restartTimer: null,
+    stdoutBuffer: ''
   },
   activeSessions: new Map(),
   idleStartLocks: new Map(),

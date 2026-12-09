@@ -15,6 +15,8 @@ All notable user-facing changes to HollowRun are documented here.
 ### Fixed
 
 - Background Auto accept friend invite checks no longer show a busy/loading mouse cursor or a Checking status. Polls stay silent even if the interval is set very low.
+- Hardened silent auto-accept so background invite checks keep a normal mouse cursor instead of flashing wait/progress while scanning.
+- Auto accept friend invites now uses one long-lived watcher process instead of spawning a worker on every poll, so Windows no longer flashes a wait cursor every few seconds.
 
 ## 2.0.8 - 2026-12-08
 
