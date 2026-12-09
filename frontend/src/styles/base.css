@@ -63,6 +63,27 @@ body {
   line-height: 1.4;
 }
 
+/* Background auto-accept polls must not flash a wait/progress mouse cursor. */
+html.hollowrun-silent-auto-accept,
+html.hollowrun-silent-auto-accept body {
+  cursor: default !important;
+}
+
+html.hollowrun-silent-auto-accept button:not(:disabled),
+html.hollowrun-silent-auto-accept a,
+html.hollowrun-silent-auto-accept [role="button"]:not([aria-disabled="true"]),
+html.hollowrun-silent-auto-accept [role="switch"]:not(:disabled),
+html.hollowrun-silent-auto-accept .settings-toggle:not(:disabled),
+html.hollowrun-silent-auto-accept .nav-item,
+html.hollowrun-silent-auto-accept .sidebar-profile {
+  cursor: pointer !important;
+}
+
+html.hollowrun-silent-auto-accept button:disabled,
+html.hollowrun-silent-auto-accept [aria-disabled="true"] {
+  cursor: default !important;
+}
+
 button,
 input,
 select {
