@@ -21,7 +21,8 @@ export default function ProfileView({
   preferences,
   pending,
   feedback,
-  onToggleAutoAcceptFriendInvites
+  onToggleAutoAcceptFriendInvites,
+  onClearRecentlyAcceptedFriends
 }) {
   const enabled = preferences?.autoAcceptFriendInvites === true;
   const status = preferences?.autoAcceptFriendInvitesStatus;
@@ -36,9 +37,7 @@ export default function ProfileView({
     : !preferences
       ? 'Loading...'
       : enabled
-        ? status?.running
-          ? 'Checking...'
-          : 'On'
+        ? 'On'
         : 'Off';
 
   useEffect(() => {
@@ -56,6 +55,15 @@ export default function ProfileView({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isAcceptedMenuOpen]);
+
+  const handleClearList = () => {
+    if (!onClearRecentlyAcceptedFriends || recentlyAcceptedFriends.length === 0 || isBusy) return;
+    const confirmed = window.confirm(
+      'Clear the recently accepted list for this Steam account? This only removes HollowRun history.'
+    );
+    if (!confirmed) return;
+    onClearRecentlyAcceptedFriends();
+  };
 
   return (
     <section className="settings-page" aria-label="HollowRun profile">
@@ -119,20 +127,32 @@ export default function ProfileView({
                 {recentlyAcceptedFriends.length === 0 ? (
                   <p className="settings-popup-empty">No auto-accepted friends yet.</p>
                 ) : (
-                  <ul className="settings-popup-list">
-                    {recentlyAcceptedFriends.map(friend => {
-                      const when = formatAcceptedAt(friend.acceptedAt);
-                      return (
-                        <li key={friend.steamId}>
-                          <div className="settings-popup-friend">
-                            <strong title={friend.personaName}>{friend.personaName}</strong>
-                            <span title={friend.steamId}>{friend.steamId}</span>
-                          </div>
-                          {when && <time dateTime={new Date(friend.acceptedAt).toISOString()}>{when}</time>}
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  <>
+                    <ul className="settings-popup-list">
+                      {recentlyAcceptedFriends.map(friend => {
+                        const when = formatAcceptedAt(friend.acceptedAt);
+                        return (
+                          <li key={friend.steamId}>
+                            <div className="settings-popup-friend">
+                              <strong title={friend.personaName}>{friend.personaName}</strong>
+                              <span title={friend.steamId}>{friend.steamId}</span>
+                            </div>
+                            {when && <time dateTime={new Date(friend.acceptedAt).toISOString()}>{when}</time>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <div className="settings-popup-actions">
+                      <button
+                        type="button"
+                        className="settings-popup-clear"
+                        disabled={isBusy || !connected}
+                        onClick={handleClearList}
+                      >
+                        Clear list
+                      </button>
+                    </div>
+                  </>
                 )}
               </section>
             )}
