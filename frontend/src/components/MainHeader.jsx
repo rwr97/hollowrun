@@ -11,6 +11,7 @@ export function MainHeader({ app }) {
     setErrorMessage,
     currentTime,
     isSettingsView,
+    isProfileView,
     isAchievementsView,
     isSearching,
     filteredGames,
@@ -32,6 +33,8 @@ export function MainHeader({ app }) {
             <div className="page-subtitle">
               {isSettingsView ? (
                 <>Privacy, diagnostics, and application preferences</>
+              ) : isProfileView ? (
+                <>Steam profile controls for the active account</>
               ) : isAchievementsView ? (
                 <>Manage Steam achievements from your running Steam client.</>
               ) : isSearching ? (

@@ -1,4 +1,5 @@
 import { IDLE_STOP_GRACE_MS } from './config.js';
+import { stopFriendInviteAutoAccept } from './friend-invites.js';
 import { isValidShortcutAppId, stopGhostShortcut } from './steam-ghost.js';
 import { saveCache } from './game-info.js';
 import { stopGhostHeartbeat, stopGhostLaunchWatch } from './ghost-presence.js';
@@ -20,6 +21,7 @@ export async function shutdown() {
   runtime.shutdownStarted = true;
   try {
     const ghostAppId = runtime.ghostPresenceRuntime.appId;
+    stopFriendInviteAutoAccept();
     stopGhostHeartbeat();
     stopGhostLaunchWatch({ clearRemote: true });
     runtime.ghostPresenceRuntime = { active: false, steamId: '', text: '', appId: null, hidden: false, startedAt: 0 };

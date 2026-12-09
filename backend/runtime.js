@@ -17,6 +17,16 @@ export const runtime = {
   steamProfileItemsState: null,
   publicSteamAvatarState: null,
   ghostConfig: null,
+  profilePreferences: null,
+  friendInviteAutoAccept: {
+    steamId: '',
+    running: false,
+    lastRunAt: null,
+    lastAccepted: 0,
+    lastError: null,
+    timer: null,
+    inFlight: null
+  },
   activeSessions: new Map(),
   idleStartLocks: new Map(),
   steamworksHelperCounts: new Map(),

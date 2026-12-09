@@ -27,6 +27,11 @@ import {
   updateGhostShortcutEntry
 } from './ghost-presence.js';
 import {
+  setAutoAcceptFriendInvites,
+  syncFriendInviteAutoAccept
+} from './friend-invites.js';
+import { getPublicAccountProfilePreferences } from './profile-preferences.js';
+import {
   getCardDropsForActiveAccount,
   getSessionInfo,
   getWorkerExecutablePath,
@@ -113,8 +118,56 @@ export function registerRoutes(app) {
             avatarFrameUrl: null
           },
       activeSessionsCount: runtime.activeSessions.size,
-      customPresence
+      customPresence,
+      profilePreferences: getPublicAccountProfilePreferences(activeUser?.steamId)
     });
+    syncFriendInviteAutoAccept();
+  });
+
+  app.get('/api/profile-preferences', (req, res) => {
+    const steamPath = getSteamPath();
+    const activeUser = getConnectedSteamUser(steamPath);
+    if (!steamPath || !activeUser) {
+      return res.status(503).json({ success: false, error: 'Steam is not connected.' });
+    }
+    syncFriendInviteAutoAccept();
+    res.json({
+      success: true,
+      steamId: activeUser.steamId,
+      preferences: getPublicAccountProfilePreferences(activeUser.steamId)
+    });
+  });
+
+  app.put('/api/profile-preferences', (req, res) => {
+    const steamPath = getSteamPath();
+    const activeUser = getConnectedSteamUser(steamPath);
+    if (!steamPath || !activeUser) {
+      return res.status(503).json({ success: false, error: 'Steam is not connected.' });
+    }
+
+    if (!Object.prototype.hasOwnProperty.call(req.body || {}, 'autoAcceptFriendInvites')) {
+      return res.status(400).json({ success: false, error: 'No profile preference updates were provided.' });
+    }
+    if (typeof req.body.autoAcceptFriendInvites !== 'boolean') {
+      return res.status(400).json({
+        success: false,
+        error: 'autoAcceptFriendInvites must be a boolean.'
+      });
+    }
+
+    try {
+      setAutoAcceptFriendInvites(activeUser.steamId, req.body.autoAcceptFriendInvites);
+      res.json({
+        success: true,
+        steamId: activeUser.steamId,
+        preferences: getPublicAccountProfilePreferences(activeUser.steamId)
+      });
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: error.message || 'HollowRun could not update profile preferences.'
+      });
+    }
   });
 
   app.post('/api/presence/setup', async (req, res) => {
