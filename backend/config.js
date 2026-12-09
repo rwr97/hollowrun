@@ -58,6 +58,7 @@ export const IDLE_STOP_GRACE_MS = 4000;
 export const FRIEND_INVITE_POLL_INTERVAL_MS = 45_000;
 export const FRIEND_INVITE_ACCEPT_TIMEOUT_MS = 45_000;
 export const FRIEND_INVITE_STDOUT_LIMIT = 64 * 1024;
+export const MAX_RECENT_ACCEPTED_FRIENDS = 25;
 
 export function assertDesktopRuntime() {
   if (!IS_DESKTOP_RUNTIME || !INSTANCE_TOKEN) {

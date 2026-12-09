@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -9,8 +11,22 @@ namespace HollowRun.Worker
 {
     partial class Program
     {
-        private static readonly Regex FriendInviteRowPattern = new(
-            @"class\s*=\s*[""'][^""']*\binvite_row\b[^""']*[""'][^>]*\bdata-steamid\s*=\s*[""'](?<steamid>7656\d{13})[""']|\bdata-steamid\s*=\s*[""'](?<steamid>7656\d{13})[""'][^>]*\bclass\s*=\s*[""'][^""']*\binvite_row\b",
+        private sealed record PendingFriendInvite(string SteamId, string PersonaName);
+
+        private static readonly Regex FriendInviteRowBlockPattern = new(
+            @"<div\b[^>]*\bclass\s*=\s*[""'][^""']*\binvite_row\b[^""']*[""'][^>]*>",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled
+        );
+        private static readonly Regex FriendInviteSteamIdPattern = new(
+            @"\bdata-steamid\s*=\s*[""'](?<steamid>7656\d{13})[""']",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled
+        );
+        private static readonly Regex FriendInvitePersonaPattern = new(
+            @"\bdata-persona\s*=\s*[""'](?<persona>[^""']+)[""']",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled
+        );
+        private static readonly Regex FriendInviteNameBlockPattern = new(
+            @"class\s*=\s*[""'][^""']*\binvite_block_name\b[^""']*[""'][^>]*>\s*(?<name>[^<]{1,128})\s*<",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled
         );
         private static readonly Regex SessionIdPattern = new(
@@ -64,15 +80,20 @@ namespace HollowRun.Worker
                     return;
                 }
 
-                IReadOnlyList<string> pendingInviteSteamIds = ParseReceivedFriendInviteSteamIds(html);
+                IReadOnlyList<PendingFriendInvite> pendingInvites = ParseReceivedFriendInvites(html);
+                List<object> acceptedFriends = [];
                 int accepted = 0;
                 int failed = 0;
 
-                foreach (string inviteSteamId in pendingInviteSteamIds)
+                foreach (PendingFriendInvite invite in pendingInvites)
                 {
-                    if (AcceptFriendInvite(client, sessionId, inviteSteamId))
+                    if (AcceptFriendInvite(client, sessionId, invite.SteamId))
                     {
                         accepted += 1;
+                        acceptedFriends.Add(new {
+                            steamId = invite.SteamId,
+                            personaName = invite.PersonaName
+                        });
                     }
                     else
                     {
@@ -85,8 +106,9 @@ namespace HollowRun.Worker
                     success = true,
                     steamId,
                     accepted,
-                    pending = pendingInviteSteamIds.Count,
-                    failed
+                    pending = pendingInvites.Count,
+                    failed,
+                    acceptedFriends
                 }));
             }
             catch (Exception ex)
@@ -99,22 +121,77 @@ namespace HollowRun.Worker
             }
         }
 
-        internal static IReadOnlyList<string> ParseReceivedFriendInviteSteamIds(string html)
+        internal static IReadOnlyList<PendingFriendInvite> ParseReceivedFriendInvites(string html)
         {
             if (string.IsNullOrWhiteSpace(html)) return [];
 
             string receivedSection = ExtractReceivedInviteSection(html);
-            List<string> steamIds = [];
+            List<PendingFriendInvite> invites = [];
             HashSet<string> seen = new(StringComparer.Ordinal);
+            MatchCollection rowMatches = FriendInviteRowBlockPattern.Matches(receivedSection);
 
-            foreach (Match match in FriendInviteRowPattern.Matches(receivedSection))
+            for (int index = 0; index < rowMatches.Count; index++)
             {
-                string inviteSteamId = match.Groups["steamid"].Value;
+                Match rowMatch = rowMatches[index];
+                int blockStart = rowMatch.Index;
+                int blockEnd = index + 1 < rowMatches.Count
+                    ? rowMatches[index + 1].Index
+                    : Math.Min(receivedSection.Length, blockStart + 4000);
+                string block = receivedSection[blockStart..blockEnd];
+
+                Match steamIdMatch = FriendInviteSteamIdPattern.Match(rowMatch.Value);
+                if (!steamIdMatch.Success) steamIdMatch = FriendInviteSteamIdPattern.Match(block);
+                string inviteSteamId = steamIdMatch.Success ? steamIdMatch.Groups["steamid"].Value : "";
                 if (!IsValidSteamId(inviteSteamId) || !seen.Add(inviteSteamId)) continue;
-                steamIds.Add(inviteSteamId);
+
+                string personaName = ReadInvitePersonaName(rowMatch.Value, block, inviteSteamId);
+                invites.Add(new PendingFriendInvite(inviteSteamId, personaName));
             }
 
-            return steamIds;
+            return invites;
+        }
+
+        internal static IReadOnlyList<string> ParseReceivedFriendInviteSteamIds(string html)
+        {
+            return ParseReceivedFriendInvites(html).Select(invite => invite.SteamId).ToArray();
+        }
+
+        private static string ReadInvitePersonaName(string openingTag, string block, string inviteSteamId)
+        {
+            Match personaMatch = FriendInvitePersonaPattern.Match(openingTag);
+            if (!personaMatch.Success) personaMatch = FriendInvitePersonaPattern.Match(block);
+            if (personaMatch.Success)
+            {
+                string decoded = DecodeHtmlText(personaMatch.Groups["persona"].Value);
+                if (!string.IsNullOrWhiteSpace(decoded)) return TruncatePersonaName(decoded);
+            }
+
+            Match nameMatch = FriendInviteNameBlockPattern.Match(block);
+            if (nameMatch.Success)
+            {
+                string decoded = DecodeHtmlText(nameMatch.Groups["name"].Value);
+                if (!string.IsNullOrWhiteSpace(decoded)) return TruncatePersonaName(decoded);
+            }
+
+            return inviteSteamId;
+        }
+
+        private static string DecodeHtmlText(string value)
+        {
+            try
+            {
+                return WebUtility.HtmlDecode(value).Trim();
+            }
+            catch
+            {
+                return value.Trim();
+            }
+        }
+
+        private static string TruncatePersonaName(string value)
+        {
+            string trimmed = value.Trim();
+            return trimmed.Length <= 64 ? trimmed : trimmed[..64];
         }
 
         private static string ExtractReceivedInviteSection(string html)

@@ -19,42 +19,52 @@ function extractReceivedInviteSection(html) {
   return html;
 }
 
-function parseReceivedFriendInviteSteamIds(html) {
+function parseReceivedFriendInvites(html) {
   const section = extractReceivedInviteSection(html);
-  const pattern = /class\s*=\s*["'][^"']*\binvite_row\b[^"']*["'][^>]*\bdata-steamid\s*=\s*["'](7656\d{13})["']|\bdata-steamid\s*=\s*["'](7656\d{13})["'][^>]*\bclass\s*=\s*["'][^"']*\binvite_row\b/gi;
-  const steamIds = [];
+  const rowPattern = /<div\b[^>]*\bclass\s*=\s*["'][^"']*\binvite_row\b[^"']*["'][^>]*>/gi;
+  const steamIdPattern = /\bdata-steamid\s*=\s*["'](7656\d{13})["']/i;
+  const personaPattern = /\bdata-persona\s*=\s*["']([^"']+)["']/i;
+  const invites = [];
   const seen = new Set();
-  let match;
-  while ((match = pattern.exec(section)) !== null) {
-    const steamId = match[1] || match[2];
+  const rows = [...section.matchAll(rowPattern)];
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    const blockStart = row.index;
+    const blockEnd = index + 1 < rows.length
+      ? rows[index + 1].index
+      : Math.min(section.length, blockStart + 4000);
+    const opening = row[0];
+    const block = section.slice(blockStart, blockEnd);
+    const steamId = (opening.match(steamIdPattern) || block.match(steamIdPattern) || [])[1];
     if (!steamId || seen.has(steamId)) continue;
     seen.add(steamId);
-    steamIds.push(steamId);
+    const personaName = (opening.match(personaPattern) || block.match(personaPattern) || [])[1] || steamId;
+    invites.push({ steamId, personaName });
   }
-  return steamIds;
+  return invites;
 }
 
-test('parseReceivedFriendInviteSteamIds reads only received invites', () => {
+test('parseReceivedFriendInvites reads only received invites with names', () => {
   const html = `
     <div id="search_results">
-      <div class="invite_row selectable" data-steamid="76561198000000001"></div>
-      <div class="invite_row" data-steamid="76561198000000002"></div>
+      <div class="invite_row selectable" data-steamid="76561198000000001" data-persona="Alpha"></div>
+      <div class="invite_row" data-steamid="76561198000000002" data-persona="Beta"></div>
     </div>
     <div id="search_results_sentinvites">
-      <div class="invite_row" data-steamid="76561198000000099"></div>
+      <div class="invite_row" data-steamid="76561198000000099" data-persona="Sent"></div>
     </div>
   `;
-  assert.deepEqual(parseReceivedFriendInviteSteamIds(html), [
-    '76561198000000001',
-    '76561198000000002'
+  assert.deepEqual(parseReceivedFriendInvites(html), [
+    { steamId: '76561198000000001', personaName: 'Alpha' },
+    { steamId: '76561198000000002', personaName: 'Beta' }
   ]);
 });
 
-test('parseReceivedFriendInviteSteamIds ignores sent-only pages', () => {
+test('parseReceivedFriendInvites ignores sent-only pages', () => {
   const html = `
     <div id="search_results_sentinvites">
-      <div class="invite_row" data-steamid="76561198000000099"></div>
+      <div class="invite_row" data-steamid="76561198000000099" data-persona="Sent"></div>
     </div>
   `;
-  assert.deepEqual(parseReceivedFriendInviteSteamIds(html), []);
+  assert.deepEqual(parseReceivedFriendInvites(html), []);
 });

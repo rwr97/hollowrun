@@ -8,6 +8,8 @@ import {
 } from './config.js';
 import {
   getAccountProfilePreferences,
+  normalizeRecentlyAcceptedFriends,
+  recordRecentlyAcceptedFriends,
   setAccountProfilePreferences
 } from './profile-preferences.js';
 import { getConnectedSteamUser, getSteamPath } from './steam-account.js';
@@ -41,15 +43,18 @@ export function normalizeFriendInviteAcceptResult(result, expectedSteamId) {
       success: false,
       reason: typeof result?.reason === 'string' ? result.reason : 'unavailable',
       accepted: 0,
-      pending: 0
+      pending: 0,
+      acceptedFriends: []
     };
   }
+  const acceptedFriends = normalizeRecentlyAcceptedFriends(result.acceptedFriends);
   return {
     success: true,
     steamId: String(result.steamId),
-    accepted: Math.max(0, Number(result.accepted) || 0),
+    accepted: Math.max(0, Number(result.accepted) || acceptedFriends.length || 0),
     pending: Math.max(0, Number(result.pending) || 0),
-    failed: Math.max(0, Number(result.failed) || 0)
+    failed: Math.max(0, Number(result.failed) || 0),
+    acceptedFriends
   };
 }
 
@@ -130,6 +135,13 @@ async function runFriendInviteAcceptPass(force = false) {
       if (result.success) {
         state.lastAccepted = result.accepted;
         state.lastError = null;
+        if (result.acceptedFriends?.length) {
+          try {
+            recordRecentlyAcceptedFriends(steamId, result.acceptedFriends, state.lastRunAt);
+          } catch {
+            // Preference persistence failure should not block the accept pass.
+          }
+        }
       } else {
         state.lastError = result.reason || 'unavailable';
       }
