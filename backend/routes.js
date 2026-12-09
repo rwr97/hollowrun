@@ -27,6 +27,7 @@ import {
   updateGhostShortcutEntry
 } from './ghost-presence.js';
 import {
+  clearAutoAcceptedFriendsForAccount,
   setAutoAcceptFriendInvites,
   syncFriendInviteAutoAccept
 } from './friend-invites.js';
@@ -145,10 +146,13 @@ export function registerRoutes(app) {
       return res.status(503).json({ success: false, error: 'Steam is not connected.' });
     }
 
-    if (!Object.prototype.hasOwnProperty.call(req.body || {}, 'autoAcceptFriendInvites')) {
+    const body = req.body || {};
+    const hasToggle = Object.prototype.hasOwnProperty.call(body, 'autoAcceptFriendInvites');
+    const clearRecent = body.clearRecentlyAcceptedFriends === true;
+    if (!hasToggle && !clearRecent) {
       return res.status(400).json({ success: false, error: 'No profile preference updates were provided.' });
     }
-    if (typeof req.body.autoAcceptFriendInvites !== 'boolean') {
+    if (hasToggle && typeof body.autoAcceptFriendInvites !== 'boolean') {
       return res.status(400).json({
         success: false,
         error: 'autoAcceptFriendInvites must be a boolean.'
@@ -156,7 +160,12 @@ export function registerRoutes(app) {
     }
 
     try {
-      setAutoAcceptFriendInvites(activeUser.steamId, req.body.autoAcceptFriendInvites);
+      if (hasToggle) {
+        setAutoAcceptFriendInvites(activeUser.steamId, body.autoAcceptFriendInvites);
+      }
+      if (clearRecent) {
+        clearAutoAcceptedFriendsForAccount(activeUser.steamId);
+      }
       res.json({
         success: true,
         steamId: activeUser.steamId,

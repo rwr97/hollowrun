@@ -3,10 +3,12 @@ import path from 'path';
 import {
   FRIEND_INVITE_ACCEPT_TIMEOUT_MS,
   FRIEND_INVITE_POLL_INTERVAL_MS,
+  FRIEND_INVITE_POLL_MIN_INTERVAL_MS,
   FRIEND_INVITE_STDOUT_LIMIT,
   USER_DATA_DIRECTORY
 } from './config.js';
 import {
+  clearRecentlyAcceptedFriends,
   getAccountProfilePreferences,
   normalizeRecentlyAcceptedFriends,
   recordRecentlyAcceptedFriends,
@@ -27,12 +29,16 @@ function ensureFriendInviteState() {
     runtime.friendInviteAutoAccept = {
       steamId: '',
       running: false,
+      loopArmed: false,
       lastRunAt: null,
       lastAccepted: 0,
       lastError: null,
       timer: null,
       inFlight: null
     };
+  }
+  if (typeof runtime.friendInviteAutoAccept.loopArmed !== 'boolean') {
+    runtime.friendInviteAutoAccept.loopArmed = false;
   }
   return runtime.friendInviteAutoAccept;
 }
@@ -70,11 +76,13 @@ export function requestAcceptFriendInvitesFromWorker(expectedSteamId) {
 
     let child;
     try {
+      // windowsHide avoids a console flash; background polls must stay silent in the UI.
       child = spawn(workerExe, ['--accept-friend-invites', expectedSteamId], {
         cwd: path.dirname(workerExe),
         env: createSteamHelperEnvironment(),
         stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true
+        windowsHide: true,
+        detached: false
       });
     } catch {
       return resolve(normalizeFriendInviteAcceptResult(null, expectedSteamId));
@@ -128,7 +136,8 @@ async function runFriendInviteAcceptPass(force = false) {
   }
 
   state.steamId = steamId;
-  state.running = true;
+  // Keep inFlight for overlap prevention, but do not advertise a busy/running UI state
+  // for routine background checks (that caused wait cursors / "Checking..." flashes).
   state.inFlight = requestAcceptFriendInvitesFromWorker(steamId)
     .then(result => {
       state.lastRunAt = Date.now();
@@ -148,11 +157,18 @@ async function runFriendInviteAcceptPass(force = false) {
       return result;
     })
     .finally(() => {
-      state.running = false;
       state.inFlight = null;
     });
 
   return state.inFlight;
+}
+
+function friendInvitePollDelayMs() {
+  const configured = Number(FRIEND_INVITE_POLL_INTERVAL_MS);
+  if (!Number.isFinite(configured) || configured <= 0) {
+    return FRIEND_INVITE_POLL_MIN_INTERVAL_MS;
+  }
+  return Math.max(FRIEND_INVITE_POLL_MIN_INTERVAL_MS, Math.floor(configured));
 }
 
 export function syncFriendInviteAutoAccept() {
@@ -174,21 +190,42 @@ export function syncFriendInviteAutoAccept() {
   }
 
   state.steamId = steamId;
-  if (state.timer) return true;
+  if (state.loopArmed) return true;
+  state.loopArmed = true;
 
-  const tick = () => {
-    runFriendInviteAcceptPass(false).catch(() => {});
+  const scheduleNext = () => {
+    if (!state.loopArmed) return;
+    if (getAccountProfilePreferences(state.steamId).autoAcceptFriendInvites !== true) {
+      stopFriendInviteAutoAccept();
+      return;
+    }
+    state.timer = setTimeout(() => {
+      state.timer = null;
+      if (!state.loopArmed) return;
+      Promise.resolve(runFriendInviteAcceptPass(false))
+        .catch(() => {})
+        .finally(() => {
+          scheduleNext();
+        });
+    }, friendInvitePollDelayMs());
+    if (typeof state.timer.unref === 'function') state.timer.unref();
   };
-  tick();
-  state.timer = setInterval(tick, FRIEND_INVITE_POLL_INTERVAL_MS);
-  if (typeof state.timer.unref === 'function') state.timer.unref();
+
+  // Run once immediately, then wait for completion + poll delay before the next pass.
+  // Avoids setInterval(0) stacking that leaves a permanent busy/wait cursor.
+  Promise.resolve(runFriendInviteAcceptPass(false))
+    .catch(() => {})
+    .finally(() => {
+      scheduleNext();
+    });
   return true;
 }
 
 export function stopFriendInviteAutoAccept() {
   const state = ensureFriendInviteState();
+  state.loopArmed = false;
   if (state.timer) {
-    clearInterval(state.timer);
+    clearTimeout(state.timer);
     state.timer = null;
   }
 }
@@ -205,4 +242,8 @@ export function setAutoAcceptFriendInvites(steamId, enabled) {
     if (state.steamId === String(steamId)) stopFriendInviteAutoAccept();
   }
   return preferences;
+}
+
+export function clearAutoAcceptedFriendsForAccount(steamId) {
+  return clearRecentlyAcceptedFriends(steamId);
 }

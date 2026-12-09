@@ -4,6 +4,7 @@ import {
 } from '../app-utils.js';
 import { GAMES_PER_PAGE, MAX_RECENT_GAMES, METADATA_CHUNK_SIZE, NEIGHBOUR_PREFETCH_DELAY_MS, LIBRARY_REFRESH_INTERVAL_MS, CARD_DROP_REFRESH_INTERVAL_MS, QUEUE_CARD_DROP_REFRESH_INTERVAL_MS, BULK_QUEUE_CARD_DROP_REFRESH_INTERVAL_MS, RUNNING_CARD_DROP_CHECK_CONCURRENCY, MAX_CONCURRENT_CARD_GAMES, TASK_QUEUE_STORAGE_PREFIX, FAVORITE_GAMES_STORAGE_PREFIX } from './constants.js';
 import { requestJson, streamCardDrops, readStoredTaskQueue, readFavoriteGames } from './api.js';
+import { clearBusyCursor } from './clearBusyCursor.js';
 
 export function useHollowRunApp() {
   const [status, setStatus] = useState(null);
@@ -302,6 +303,38 @@ export function useHollowRunApp() {
       setProfilePreferencesPending(false);
     }
   };
+
+  const handleClearRecentlyAcceptedFriends = async () => {
+    setProfilePreferencesPending(true);
+    setProfilePreferencesFeedback(null);
+    try {
+      const result = await requestJson('/profile-preferences', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clearRecentlyAcceptedFriends: true })
+      });
+      setProfilePreferences(result.preferences || null);
+      setProfilePreferencesFeedback({
+        type: 'success',
+        text: 'Cleared the recently accepted list for this Steam account.'
+      });
+    } catch (error) {
+      setProfilePreferencesFeedback({ type: 'error', text: error.message });
+    } finally {
+      setProfilePreferencesPending(false);
+    }
+  };
+
+  // Keep background friend-invite polls silent: clear wait/progress cursors app-wide.
+  useEffect(() => {
+    if (profilePreferences?.autoAcceptFriendInvites !== true) return undefined;
+    clearBusyCursor();
+    const interval = setInterval(clearBusyCursor, 500);
+    return () => {
+      clearInterval(interval);
+      clearBusyCursor();
+    };
+  }, [profilePreferences?.autoAcceptFriendInvites]);
 
   const fetchLibraryData = useCallback(async () => {
     try {
@@ -1468,6 +1501,7 @@ export function useHollowRunApp() {
     handleCheckForUpdates,
     handleTestCrashReport,
     handleToggleAutoAcceptFriendInvites,
+    handleClearRecentlyAcceptedFriends,
     activeSteamId,
     openAchievementGame,
     handleAchievementEditModeToggle,
