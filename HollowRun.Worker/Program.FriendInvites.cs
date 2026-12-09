@@ -11,7 +11,7 @@ namespace HollowRun.Worker
 {
     partial class Program
     {
-        private sealed record PendingFriendInvite(string SteamId, string PersonaName);
+        internal sealed record PendingFriendInvite(string SteamId, string PersonaName);
 
         private static readonly Regex FriendInviteRowBlockPattern = new(
             @"<div\b[^>]*\bclass\s*=\s*[""'][^""']*\binvite_row\b[^""']*[""'][^>]*>",
