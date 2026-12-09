@@ -28,6 +28,9 @@ export function useHollowRunApp() {
   const [appSettings, setAppSettings] = useState(null);
   const [settingsPendingAction, setSettingsPendingAction] = useState(null);
   const [settingsFeedback, setSettingsFeedback] = useState(null);
+  const [profilePreferences, setProfilePreferences] = useState(null);
+  const [profilePreferencesPending, setProfilePreferencesPending] = useState(false);
+  const [profilePreferencesFeedback, setProfilePreferencesFeedback] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [avatarLoadFailed, setAvatarLoadFailed] = useState(false);
   const [avatarFrameLoadFailed, setAvatarFrameLoadFailed] = useState(false);
@@ -80,6 +83,7 @@ export function useHollowRunApp() {
         requestJson('/sessions')
       ]);
       setStatus(statusRes);
+      setProfilePreferences(statusRes.profilePreferences || null);
       setGames(gamesRes);
       setSessions(sessionsRes.sessions || []);
       setErrorMessage(previous => previous.startsWith('Failed to connect to the HollowRun backend:') ? '' : previous);
@@ -97,6 +101,7 @@ export function useHollowRunApp() {
         requestJson('/sessions')
       ]);
       setStatus(statusRes);
+      setProfilePreferences(statusRes.profilePreferences || null);
       setSessions(sessionsRes.sessions || []);
       setErrorMessage(previous => previous.startsWith('Failed to connect to the HollowRun backend:') ? '' : previous);
     } catch (err) {
@@ -272,6 +277,29 @@ export function useHollowRunApp() {
       setSettingsFeedback({ type: 'error', text: error.message });
     } finally {
       setSettingsPendingAction(null);
+    }
+  };
+
+  const handleToggleAutoAcceptFriendInvites = async enabled => {
+    setProfilePreferencesPending(true);
+    setProfilePreferencesFeedback(null);
+    try {
+      const result = await requestJson('/profile-preferences', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ autoAcceptFriendInvites: enabled === true })
+      });
+      setProfilePreferences(result.preferences || null);
+      setProfilePreferencesFeedback({
+        type: 'success',
+        text: enabled
+          ? 'Auto accept friend invites is on for this Steam account.'
+          : 'Auto accept friend invites is off for this Steam account.'
+      });
+    } catch (error) {
+      setProfilePreferencesFeedback({ type: 'error', text: error.message });
+    } finally {
+      setProfilePreferencesPending(false);
     }
   };
 
@@ -1215,6 +1243,7 @@ export function useHollowRunApp() {
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const isSettingsView = activeTab === 'settings';
+  const isProfileView = activeTab === 'profile';
   const isAchievementsView = activeTab === 'achievements';
   const normalizedAchievementQuery = achievementSearchQuery.trim().toLowerCase();
   const achievementGames = normalizedAchievementQuery
@@ -1224,7 +1253,7 @@ export function useHollowRunApp() {
     ))
     : allGames;
   const visibleAchievementGames = achievementGames;
-  const isSearching = !isSettingsView && !isAchievementsView && normalizedQuery.length > 0;
+  const isSearching = !isSettingsView && !isProfileView && !isAchievementsView && normalizedQuery.length > 0;
   const tabGames = activeTab === 'installed'
     ? allGames.filter(game => game.installed)
     : activeTab === 'cards'
@@ -1345,6 +1374,7 @@ export function useHollowRunApp() {
       recent: 'Recent Games',
       favorites: 'Favorite Games',
       achievements: 'Achievement Manager',
+      profile: 'Profile',
       settings: 'Settings'
     }[activeTab] || 'Library');
   const cardEmptyMessage = cardDrops.status === 'loading'
@@ -1401,6 +1431,9 @@ export function useHollowRunApp() {
     appSettings,
     settingsPendingAction,
     settingsFeedback,
+    profilePreferences,
+    profilePreferencesPending,
+    profilePreferencesFeedback,
     currentTime,
     avatarLoadFailed,
     setAvatarLoadFailed,
@@ -1434,6 +1467,7 @@ export function useHollowRunApp() {
     handleClearCache,
     handleCheckForUpdates,
     handleTestCrashReport,
+    handleToggleAutoAcceptFriendInvites,
     activeSteamId,
     openAchievementGame,
     handleAchievementEditModeToggle,
@@ -1459,6 +1493,7 @@ export function useHollowRunApp() {
     pendingQueuedGames,
     queuedAppIds,
     isSettingsView,
+    isProfileView,
     isAchievementsView,
     visibleAchievementGames,
     isSearching,

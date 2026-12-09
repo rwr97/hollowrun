@@ -5,6 +5,7 @@ import { LoadingScreen } from './components/LoadingScreen.jsx';
 import { MainHeader } from './components/MainHeader.jsx';
 import { SessionRail } from './components/SessionRail.jsx';
 import { Sidebar } from './components/Sidebar.jsx';
+import ProfileView from './ProfileView.jsx';
 import SettingsView from './SettingsView.jsx';
 
 export default function App() {
@@ -12,7 +13,7 @@ export default function App() {
   if (app.loading) return <LoadingScreen isElectron={app.isElectron} />;
 
   return (
-    <div className={`app-layout ${app.isElectron ? 'electron-window' : ''} ${app.isSettingsView ? 'settings-view' : ''}`} style={app.profileWallpaperStyle}>
+    <div className={`app-layout ${app.isElectron ? 'electron-window' : ''} ${app.isSettingsView || app.isProfileView ? 'settings-view' : ''}`} style={app.profileWallpaperStyle}>
       {app.profileWallpaperVideoUrl && !app.profileWallpaperVideoLoadFailed && (
         <video
           className="profile-wallpaper-video"
@@ -45,13 +46,21 @@ export default function App() {
             onTestReport={app.handleTestCrashReport}
             testReportsAvailable={window.hollowrun?.testReportsAvailable === true}
           />
+        ) : app.isProfileView ? (
+          <ProfileView
+            connected={Boolean(app.status?.steamClientConnected && app.activeSteamId)}
+            preferences={app.profilePreferences}
+            pending={app.profilePreferencesPending}
+            feedback={app.profilePreferencesFeedback}
+            onToggleAutoAcceptFriendInvites={app.handleToggleAutoAcceptFriendInvites}
+          />
         ) : app.isAchievementsView ? (
           <AchievementManager app={app} />
         ) : (
           <GameLibrary app={app} />
         )}
       </main>
-      {!app.isSettingsView && !app.isAchievementsView && <SessionRail app={app} />}
+      {!app.isSettingsView && !app.isProfileView && !app.isAchievementsView && <SessionRail app={app} />}
     </div>
   );
 }

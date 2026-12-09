@@ -41,6 +41,7 @@ export const OWNERSHIP_CACHE_FILE = path.join(CACHE_DIRECTORY, 'owned-library.js
 export const GHOST_CONFIG_FILE = path.join(USER_DATA_DIRECTORY, 'ghost-presence.json');
 export const GHOST_RUNTIME_DIRECTORY = path.join(USER_DATA_DIRECTORY, 'runtime');
 export const GHOST_HEARTBEAT_FILE = path.join(GHOST_RUNTIME_DIRECTORY, 'presence-ghost.heartbeat');
+export const PROFILE_PREFERENCES_FILE = path.join(USER_DATA_DIRECTORY, 'profile-preferences.json');
 export const CACHE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 export const GAME_INFO_CACHE_VERSION = 2;
 export const MAX_METADATA_REQUESTS = 6;
@@ -54,6 +55,9 @@ export const ACHIEVEMENT_ICON_CACHE_MAX_AGE_MS = 30 * 60 * 1000;
 export const IDLE_WORKER_STDOUT_LIMIT = 64 * 1024;
 export const IDLE_HELPER_STDOUT_LIMIT = 2 * 1024 * 1024;
 export const IDLE_STOP_GRACE_MS = 4000;
+export const FRIEND_INVITE_POLL_INTERVAL_MS = 45_000;
+export const FRIEND_INVITE_ACCEPT_TIMEOUT_MS = 45_000;
+export const FRIEND_INVITE_STDOUT_LIMIT = 64 * 1024;
 
 export function assertDesktopRuntime() {
   if (!IS_DESKTOP_RUNTIME || !INSTANCE_TOKEN) {
