@@ -21,6 +21,7 @@ export const runtime = {
   friendInviteAutoAccept: {
     steamId: '',
     running: false,
+    loopArmed: false,
     lastRunAt: null,
     lastAccepted: 0,
     lastError: null,

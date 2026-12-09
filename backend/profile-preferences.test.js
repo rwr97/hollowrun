@@ -60,6 +60,23 @@ test('normalizeProfilePreferences keeps only valid Steam account entries', () =>
   });
 });
 
+test('clearRecentlyAcceptedFriends empties only the recent list field shape', () => {
+  const cleared = normalizeAccountPreferences({
+    autoAcceptFriendInvites: true,
+    recentlyAcceptedFriends: [
+      { steamId: '76561198000000001', personaName: 'Alpha', acceptedAt: 300 }
+    ]
+  });
+  assert.equal(cleared.autoAcceptFriendInvites, true);
+  assert.deepEqual(
+    normalizeAccountPreferences({
+      ...cleared,
+      recentlyAcceptedFriends: []
+    }).recentlyAcceptedFriends,
+    []
+  );
+});
+
 test('normalizeFriendInviteAcceptResult validates worker payloads and friends', () => {
   const result = normalizeFriendInviteAcceptResult({
     success: true,

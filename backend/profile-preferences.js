@@ -142,6 +142,12 @@ export function recordRecentlyAcceptedFriends(steamId, acceptedFriends, accepted
   });
 }
 
+export function clearRecentlyAcceptedFriends(steamId) {
+  return setAccountProfilePreferences(steamId, {
+    recentlyAcceptedFriends: []
+  });
+}
+
 function describeFriendInviteError(reason) {
   switch (reason) {
     case 'steam-client-unavailable':
@@ -167,7 +173,8 @@ export function getPublicAccountProfilePreferences(steamId) {
       lastRunAt: matchesAccount ? inviteState.lastRunAt || null : null,
       lastAccepted: matchesAccount ? Number(inviteState.lastAccepted) || 0 : 0,
       lastError: matchesAccount ? describeFriendInviteError(inviteState.lastError) : null,
-      running: matchesAccount ? inviteState.running === true : false
+      // Background invite polls stay silent: never advertise a busy/running check to the UI.
+      running: false
     }
   };
 }
