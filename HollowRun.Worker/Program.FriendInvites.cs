@@ -99,7 +99,6 @@ namespace HollowRun.Worker
                     {
                         failed += 1;
                     }
-                    Thread.Sleep(250);
                 }
 
                 Console.WriteLine(JsonSerializer.Serialize(new {
