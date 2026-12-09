@@ -74,6 +74,8 @@ CRASH_REPORTING.md
 *.spec.tsx
 *.spec.jsx
 !backend/worker-path.test.js
+!backend/profile-preferences.test.js
+!backend/friend-invite-parse.test.js
 test/
 tests/
 __tests__/

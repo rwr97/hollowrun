@@ -2,6 +2,15 @@
 
 All notable user-facing changes to HollowRun are documented here.
 
+## Unreleased
+
+### Added
+
+- Added a Profile section for account-local Steam profile controls.
+- Added an Auto accept friend invites switch in Profile. It is off by default. While HollowRun is open, it accepts incoming Steam friend invites for the active account and leaves sent invites alone.
+- Added a popup on the Auto accept setting that lists friends HollowRun most recently auto-accepted for the active account.
+- Auto accept friend invites checks about every 5 seconds while HollowRun is open, and accepts pending invites as soon as they are found.
+
 ## 2.0.8 - 2026-12-08
 
 ### Added
