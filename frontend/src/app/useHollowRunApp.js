@@ -4,7 +4,7 @@ import {
 } from '../app-utils.js';
 import { GAMES_PER_PAGE, MAX_RECENT_GAMES, METADATA_CHUNK_SIZE, NEIGHBOUR_PREFETCH_DELAY_MS, LIBRARY_REFRESH_INTERVAL_MS, CARD_DROP_REFRESH_INTERVAL_MS, QUEUE_CARD_DROP_REFRESH_INTERVAL_MS, BULK_QUEUE_CARD_DROP_REFRESH_INTERVAL_MS, RUNNING_CARD_DROP_CHECK_CONCURRENCY, MAX_CONCURRENT_CARD_GAMES, TASK_QUEUE_STORAGE_PREFIX, FAVORITE_GAMES_STORAGE_PREFIX } from './constants.js';
 import { requestJson, streamCardDrops, readStoredTaskQueue, readFavoriteGames } from './api.js';
-import { clearBusyCursor } from './clearBusyCursor.js';
+import { clearBusyCursor, setSilentAutoAcceptCursor } from './clearBusyCursor.js';
 
 export function useHollowRunApp() {
   const [status, setStatus] = useState(null);
@@ -103,6 +103,7 @@ export function useHollowRunApp() {
       ]);
       setStatus(statusRes);
       setProfilePreferences(statusRes.profilePreferences || null);
+      if (statusRes.profilePreferences?.autoAcceptFriendInvites === true) clearBusyCursor();
       setSessions(sessionsRes.sessions || []);
       setErrorMessage(previous => previous.startsWith('Failed to connect to the HollowRun backend:') ? '' : previous);
     } catch (err) {
@@ -325,14 +326,15 @@ export function useHollowRunApp() {
     }
   };
 
-  // Keep background friend-invite polls silent: clear wait/progress cursors app-wide.
+  // Keep background friend-invite polls silent: no wait/progress cursor while checks run.
   useEffect(() => {
-    if (profilePreferences?.autoAcceptFriendInvites !== true) return undefined;
-    clearBusyCursor();
-    const interval = setInterval(clearBusyCursor, 500);
+    const enabled = profilePreferences?.autoAcceptFriendInvites === true;
+    setSilentAutoAcceptCursor(enabled);
+    if (!enabled) return undefined;
+    const interval = setInterval(clearBusyCursor, 100);
     return () => {
       clearInterval(interval);
-      clearBusyCursor();
+      setSilentAutoAcceptCursor(false);
     };
   }, [profilePreferences?.autoAcceptFriendInvites]);
 

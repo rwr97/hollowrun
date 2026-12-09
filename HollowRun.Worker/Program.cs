@@ -99,6 +99,15 @@ namespace HollowRun.Worker
                 return;
             }
 
+            if (args.Length > 0 && args[0] == "--watch-friend-invites")
+            {
+                WatchFriendInvites(
+                    args.Length > 1 ? args[1] : null,
+                    args.Length > 2 && int.TryParse(args[2], out int watchIntervalMs) ? watchIntervalMs : 5000
+                );
+                return;
+            }
+
             uint appId = 0;
             if (args.Length == 0 || !uint.TryParse(args[0], out appId) || !SteamAppIds.IsGame(appId))
             {
