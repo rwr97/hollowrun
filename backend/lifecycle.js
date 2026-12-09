@@ -21,6 +21,7 @@ export async function shutdown() {
   runtime.shutdownStarted = true;
   try {
     const ghostAppId = runtime.ghostPresenceRuntime.appId;
+    const friendInviteProcess = runtime.friendInviteAutoAccept?.process || null;
     stopFriendInviteAutoAccept();
     stopGhostHeartbeat();
     stopGhostLaunchWatch({ clearRemote: true });
@@ -35,10 +36,13 @@ export async function shutdown() {
     }
     const sessions = Array.from(runtime.activeSessions.values());
     for (const session of sessions) stopIdleSession(session.appId, session);
-    await Promise.all(sessions.map(session => waitForChildExit(
-      session.process,
-      IDLE_STOP_GRACE_MS + 750
-    )));
+    await Promise.all([
+      ...sessions.map(session => waitForChildExit(
+        session.process,
+        IDLE_STOP_GRACE_MS + 750
+      )),
+      waitForChildExit(friendInviteProcess, IDLE_STOP_GRACE_MS + 750)
+    ]);
     httpServer.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 1500);
   } catch {

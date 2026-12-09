@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -36,26 +37,116 @@ namespace HollowRun.Worker
 
         private static void AcceptFriendInvites(string? expectedSteamId)
         {
+            WriteJson(RunFriendInviteAcceptPass(expectedSteamId));
+        }
+
+        private static void WatchFriendInvites(string? expectedSteamId, int intervalMs)
+        {
+            int delayMs = Math.Clamp(intervalMs, 250, 60_000);
+            if (!IsValidSteamId(expectedSteamId))
+            {
+                WriteJson(new {
+                    success = false,
+                    reason = "steam-client-unavailable"
+                });
+                return;
+            }
+
+            ClearStopRequest();
+            WriteJson(new {
+                success = true,
+                status = "WATCHING_FRIEND_INVITES",
+                steamId = expectedSteamId,
+                intervalMs = delayMs
+            });
+
+            using ManualResetEventSlim stopSignal = new(false);
+            Console.CancelKeyPress += (_, eventArgs) => {
+                eventArgs.Cancel = true;
+                stopSignal.Set();
+            };
+
+            // Same stop channels as idle: stdin "stop", stop.request, and parent PID death.
+            ConcurrentQueue<string> commands = new();
+            Thread commandReader = new(() => ReadIdleCommands(commands, stopSignal)) {
+                IsBackground = true
+            };
+            commandReader.Start();
+            int parentProcessId = ReadParentProcessId();
+
+            while (!stopSignal.IsSet)
+            {
+                if (ShouldStopFriendInviteWatch(stopSignal, commands, parentProcessId)) break;
+
+                WriteJson(RunFriendInviteAcceptPass(expectedSteamId));
+
+                int remaining = delayMs;
+                while (remaining > 0 && !stopSignal.IsSet)
+                {
+                    if (ShouldStopFriendInviteWatch(stopSignal, commands, parentProcessId)) break;
+                    int slice = Math.Min(250, remaining);
+                    stopSignal.Wait(slice);
+                    remaining -= slice;
+                }
+            }
+
+            WriteJson(new {
+                success = true,
+                status = "STOPPED",
+                steamId = expectedSteamId
+            });
+        }
+
+        private static bool ShouldStopFriendInviteWatch(
+            ManualResetEventSlim stopSignal,
+            ConcurrentQueue<string> commands,
+            int parentProcessId
+        )
+        {
+            if (stopSignal.IsSet || IsStopRequested())
+            {
+                stopSignal.Set();
+                return true;
+            }
+            if (parentProcessId > 0 && !IsProcessAlive(parentProcessId))
+            {
+                stopSignal.Set();
+                return true;
+            }
+
+            while (commands.TryDequeue(out string? command))
+            {
+                if (string.IsNullOrWhiteSpace(command)) continue;
+                if (IsStopCommand(command))
+                {
+                    stopSignal.Set();
+                    return true;
+                }
+            }
+
+            return stopSignal.IsSet;
+        }
+
+        private static object RunFriendInviteAcceptPass(string? expectedSteamId)
+        {
             try
             {
                 if (!IsValidSteamId(expectedSteamId))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new {
+                    return new {
                         success = false,
                         reason = "steam-client-unavailable"
-                    }));
-                    return;
+                    };
                 }
                 string steamId = expectedSteamId!;
 
                 HttpClient? authenticatedClient = CreateAuthenticatedCommunityClient(steamId, out string failureReason);
                 if (authenticatedClient is null)
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new {
+                    return new {
                         success = false,
                         reason = failureReason
-                    }));
-                    return;
+                    };
                 }
                 using HttpClient client = authenticatedClient;
 
@@ -63,21 +154,19 @@ namespace HollowRun.Worker
                 string html = GetBadgePage(client, pendingUrl, out Uri? pageUri);
                 if (!IsExpectedPendingFriendsPage(pageUri, steamId))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new {
+                    return new {
                         success = false,
                         reason = "client-auth-failed"
-                    }));
-                    return;
+                    };
                 }
 
                 string? sessionId = ReadSessionIdFromHtml(html);
                 if (string.IsNullOrWhiteSpace(sessionId))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new {
+                    return new {
                         success = false,
                         reason = "client-auth-failed"
-                    }));
-                    return;
+                    };
                 }
 
                 IReadOnlyList<PendingFriendInvite> pendingInvites = ParseReceivedFriendInvites(html);
@@ -101,22 +190,22 @@ namespace HollowRun.Worker
                     }
                 }
 
-                Console.WriteLine(JsonSerializer.Serialize(new {
+                return new {
                     success = true,
                     steamId,
                     accepted,
                     pending = pendingInvites.Count,
                     failed,
                     acceptedFriends
-                }));
+                };
             }
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"Friend-invite accept failed ({ex.GetType().Name}): {ex.Message}");
-                Console.WriteLine(JsonSerializer.Serialize(new {
+                return new {
                     success = false,
                     reason = "unavailable"
-                }));
+                };
             }
         }
 
