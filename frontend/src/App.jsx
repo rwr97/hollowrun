@@ -53,6 +53,7 @@ export default function App() {
             pending={app.profilePreferencesPending}
             feedback={app.profilePreferencesFeedback}
             onToggleAutoAcceptFriendInvites={app.handleToggleAutoAcceptFriendInvites}
+            onClearRecentlyAcceptedFriends={app.handleClearRecentlyAcceptedFriends}
           />
         ) : app.isAchievementsView ? (
           <AchievementManager app={app} />

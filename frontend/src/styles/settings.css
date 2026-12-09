@@ -247,6 +247,36 @@
   white-space: nowrap;
 }
 
+.settings-popup-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.settings-popup-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border: 1px solid rgba(221, 165, 60, 0.46);
+  border-radius: 5px;
+  background: rgba(221, 165, 60, 0.08);
+  color: #efcd8d;
+  cursor: pointer;
+  font-size: 0.68rem;
+  font-weight: 650;
+}
+
+.settings-popup-clear:hover:not(:disabled) {
+  border-color: rgba(221, 165, 60, 0.7);
+  background: rgba(221, 165, 60, 0.14);
+}
+
+.settings-popup-clear:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .settings-toggle {
   position: relative;
   width: 44px;
