@@ -1,6 +1,6 @@
 import fs from 'fs';
 import jsonStorage from '../json-storage.cjs';
-import { PROFILE_PREFERENCES_FILE } from './config.js';
+import { MAX_RECENT_ACCEPTED_FRIENDS, PROFILE_PREFERENCES_FILE } from './config.js';
 import { runtime } from './runtime.js';
 
 const { writeJsonAtomically } = jsonStorage;
@@ -9,15 +9,46 @@ const PROFILE_PREFERENCES_VERSION = 1;
 
 export function createDefaultAccountPreferences() {
   return {
-    autoAcceptFriendInvites: false
+    autoAcceptFriendInvites: false,
+    recentlyAcceptedFriends: []
   };
+}
+
+export function normalizeAcceptedFriend(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const steamId = String(value.steamId || '');
+  if (!/^7656\d{13}$/.test(steamId)) return null;
+  const personaName = typeof value.personaName === 'string'
+    ? value.personaName.trim().slice(0, 64)
+    : '';
+  const acceptedAt = Number(value.acceptedAt);
+  return {
+    steamId,
+    personaName: personaName || steamId,
+    acceptedAt: Number.isFinite(acceptedAt) && acceptedAt > 0 ? Math.floor(acceptedAt) : Date.now()
+  };
+}
+
+export function normalizeRecentlyAcceptedFriends(value) {
+  if (!Array.isArray(value)) return [];
+  const friends = [];
+  const seen = new Set();
+  for (const entry of value) {
+    const normalized = normalizeAcceptedFriend(entry);
+    if (!normalized || seen.has(normalized.steamId)) continue;
+    seen.add(normalized.steamId);
+    friends.push(normalized);
+    if (friends.length >= MAX_RECENT_ACCEPTED_FRIENDS) break;
+  }
+  return friends;
 }
 
 export function normalizeAccountPreferences(value) {
   const defaults = createDefaultAccountPreferences();
   if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults;
   return {
-    autoAcceptFriendInvites: value.autoAcceptFriendInvites === true
+    autoAcceptFriendInvites: value.autoAcceptFriendInvites === true,
+    recentlyAcceptedFriends: normalizeRecentlyAcceptedFriends(value.recentlyAcceptedFriends)
   };
 }
 
@@ -90,6 +121,27 @@ export function setAccountProfilePreferences(steamId, patch) {
   return next;
 }
 
+export function recordRecentlyAcceptedFriends(steamId, acceptedFriends, acceptedAt = Date.now()) {
+  const normalizedId = String(steamId || '');
+  if (!/^7656\d{13}$/.test(normalizedId)) return getAccountProfilePreferences(normalizedId);
+
+  const incoming = normalizeRecentlyAcceptedFriends(
+    (Array.isArray(acceptedFriends) ? acceptedFriends : []).map(entry => ({
+      ...entry,
+      acceptedAt: Number(entry?.acceptedAt) || acceptedAt
+    }))
+  );
+  if (incoming.length === 0) return getAccountProfilePreferences(normalizedId);
+
+  const current = getAccountProfilePreferences(normalizedId);
+  return setAccountProfilePreferences(normalizedId, {
+    recentlyAcceptedFriends: normalizeRecentlyAcceptedFriends([
+      ...incoming,
+      ...current.recentlyAcceptedFriends
+    ])
+  });
+}
+
 function describeFriendInviteError(reason) {
   switch (reason) {
     case 'steam-client-unavailable':
@@ -108,7 +160,8 @@ export function getPublicAccountProfilePreferences(steamId) {
   const inviteState = runtime.friendInviteAutoAccept || {};
   const matchesAccount = inviteState.steamId === String(steamId || '');
   return {
-    ...preferences,
+    autoAcceptFriendInvites: preferences.autoAcceptFriendInvites,
+    recentlyAcceptedFriends: preferences.recentlyAcceptedFriends,
     autoAcceptFriendInvitesStatus: {
       active: preferences.autoAcceptFriendInvites === true,
       lastRunAt: matchesAccount ? inviteState.lastRunAt || null : null,

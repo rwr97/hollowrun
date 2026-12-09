@@ -74,6 +74,10 @@
   padding: 20px 18px;
 }
 
+.settings-row-with-menu {
+  align-items: flex-start;
+}
+
 .settings-row-copy label {
   color: var(--text-main);
   font-size: 0.86rem;
@@ -82,6 +86,162 @@
 
 .settings-row-copy p {
   margin-top: 4px;
+}
+
+.settings-row-controls {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-menu-trigger {
+  display: inline-flex;
+  min-width: 42px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: #191d22;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.68rem;
+  font-weight: 650;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+.settings-menu-trigger:hover:not(:disabled),
+.settings-menu-trigger.open {
+  border-color: rgba(7, 143, 242, 0.52);
+  background: var(--accent-soft);
+  color: #9fd6ff;
+}
+
+.settings-menu-trigger:disabled {
+  cursor: not-allowed;
+  opacity: 0.46;
+}
+
+.settings-menu-trigger svg {
+  transition: transform 140ms ease;
+}
+
+.settings-menu-trigger.open svg {
+  transform: rotate(180deg);
+}
+
+.settings-popup-menu {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 10px);
+  right: 0;
+  width: min(320px, 72vw);
+  padding: 12px;
+  border: 1px solid rgba(7, 143, 242, 0.42);
+  border-radius: 9px;
+  background: linear-gradient(145deg, rgba(15, 20, 26, 0.995), rgba(5, 8, 12, 0.995));
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.55), inset 0 1px rgba(255, 255, 255, 0.035);
+}
+
+.settings-popup-heading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+
+.settings-popup-icon {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  flex: 0 0 29px;
+  place-items: center;
+  border: 1px solid rgba(7, 143, 242, 0.34);
+  border-radius: 7px;
+  background: rgba(7, 143, 242, 0.1);
+  color: #71c8ff;
+}
+
+.settings-popup-heading > div {
+  min-width: 0;
+}
+
+.settings-popup-heading strong,
+.settings-popup-heading > div > span {
+  display: block;
+}
+
+.settings-popup-heading strong {
+  color: var(--text-main);
+  font-size: 0.77rem;
+  line-height: 1.2;
+}
+
+.settings-popup-heading > div > span {
+  margin-top: 2px;
+  color: var(--text-dim);
+  font-size: 0.65rem;
+}
+
+.settings-popup-empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.settings-popup-list {
+  display: flex;
+  max-height: 220px;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.settings-popup-list li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.settings-popup-friend {
+  min-width: 0;
+}
+
+.settings-popup-friend strong,
+.settings-popup-friend span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-popup-friend strong {
+  color: var(--text-main);
+  font-size: 0.74rem;
+}
+
+.settings-popup-friend span,
+.settings-popup-list time {
+  color: var(--text-dim);
+  font-size: 0.62rem;
+}
+
+.settings-popup-list time {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  white-space: nowrap;
 }
 
 .settings-toggle {
