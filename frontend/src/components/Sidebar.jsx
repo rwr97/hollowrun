@@ -1,5 +1,5 @@
 import {
-  Gamepad2, CheckSquare, UserCircle, History, CreditCard, ChevronUp, MessageSquareText, Settings as SettingsIcon, Trophy, Star
+  Gamepad2, CheckSquare, UserCircle, History, CreditCard, ChevronUp, MessageSquareText, Settings as SettingsIcon, Trophy, Star, Users
 } from 'lucide-react';
 import { BRAND_LOGO } from '../app/constants.js';
 
@@ -73,6 +73,10 @@ export function Sidebar({ app }) {
           <button type="button" className={`nav-item ${activeTab === 'achievements' ? 'active' : ''}`} onClick={() => setActiveTab('achievements')}>
             <Trophy size={18} className="nav-icon" />
             <span>Achievements</span>
+          </button>
+          <button type="button" className={`nav-item ${activeTab === 'profile' ? 'active' : ''}`} onClick={() => setActiveTab('profile')}>
+            <Users size={18} className="nav-icon" />
+            <span>Profile</span>
           </button>
           <button type="button" className={`nav-item nav-settings ${activeTab === 'settings' ? 'active' : ''}`} onClick={() => setActiveTab('settings')}>
             <SettingsIcon size={18} className="nav-icon" />

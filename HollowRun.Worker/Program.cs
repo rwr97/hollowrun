@@ -93,6 +93,12 @@ namespace HollowRun.Worker
                 return;
             }
 
+            if (args.Length > 0 && args[0] == "--accept-friend-invites")
+            {
+                AcceptFriendInvites(args.Length > 1 ? args[1] : null);
+                return;
+            }
+
             uint appId = 0;
             if (args.Length == 0 || !uint.TryParse(args[0], out appId) || !SteamAppIds.IsGame(appId))
             {

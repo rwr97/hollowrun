@@ -139,6 +139,12 @@
   font-size: 0.75rem;
 }
 
+.settings-inline-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: inherit;
+}
+
 .settings-notice.warning,
 .settings-feedback.error {
   border-color: rgba(221, 165, 60, 0.46);

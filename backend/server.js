@@ -12,14 +12,18 @@ import {
   assertDesktopRuntime
 } from './config.js';
 import { loadCache } from './game-info.js';
+import { syncFriendInviteAutoAccept } from './friend-invites.js';
 import { loadGhostConfig } from './ghost-presence.js';
+import { loadProfilePreferences } from './profile-preferences.js';
 import { registerRoutes } from './routes.js';
 import { attachLifecycle } from './lifecycle.js';
 import { runtime } from './runtime.js';
 
 assertDesktopRuntime();
 runtime.ghostConfig = loadGhostConfig();
+runtime.profilePreferences = loadProfilePreferences();
 loadCache();
+syncFriendInviteAutoAccept();
 
 const app = express();
 app.disable('x-powered-by');
