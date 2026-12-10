@@ -4,6 +4,10 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+### Fixed
+
+- Restored Total Time on the library stats row. HollowRun again reads Steam’s local playtime from UTF-16 `localconfig.vdf` files and same-line VDF braces, so the all-time library hours no longer stay stuck at 0h.
+
 ## 2.0.9 - 2026-12-10
 
 ### Added
