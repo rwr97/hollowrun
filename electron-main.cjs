@@ -167,6 +167,7 @@ ipcMain.handle('app:check-for-updates', async () => {
     const result = await requestUpdateCheck();
     if (!result) return { status: 'unsupported' };
     if (downloadedUpdateVersion) {
+      promptForDownloadedUpdate();
       return { status: 'downloaded', version: downloadedUpdateVersion };
     }
     if (!result.isUpdateAvailable) {
@@ -174,7 +175,12 @@ ipcMain.handle('app:check-for-updates', async () => {
     }
 
     const version = result.updateInfo?.version || availableUpdateVersion;
-    if (version) availableUpdateVersion = version;
+    if (version) {
+      availableUpdateVersion = version;
+      // Always surface the confirm dialog from Settings, even if the updater
+      // event already ran while the window URL used a trailing slash.
+      promptForAvailableUpdate(version, { force: true });
+    }
     return {
       status: isUpdateDownloading ? 'downloading' : 'available',
       version
@@ -238,6 +244,11 @@ if (!app.isPackaged) {
   }));
 }
 
+function isHollowRunAppContentUrl(url) {
+  // Electron may report the loaded app URL with or without a trailing slash.
+  return url === SERVER_URL || url === `${SERVER_URL}/`;
+}
+
 function promptForDownloadedUpdate() {
   if (!downloadedUpdateVersion) return;
   if (isUpdatePromptVisible) {
@@ -246,7 +257,7 @@ function promptForDownloadedUpdate() {
   }
   if (!backendReady || !mainWindow || mainWindow.isDestroyed()) return;
 
-  if (mainWindow.webContents.getURL() !== SERVER_URL) {
+  if (!isHollowRunAppContentUrl(mainWindow.webContents.getURL())) {
     mainWindow.webContents.once('did-finish-load', promptForDownloadedUpdate);
     return;
   }
@@ -333,7 +344,7 @@ function promptForAvailableUpdate(version, { force = false } = {}) {
     return;
   }
 
-  if (mainWindow.webContents.getURL() !== SERVER_URL) {
+  if (!isHollowRunAppContentUrl(mainWindow.webContents.getURL())) {
     pendingAvailableVersion = version;
     pendingAvailableForce = force;
     mainWindow.webContents.once('did-finish-load', () => {
@@ -688,7 +699,7 @@ function recordPendingUpdateNotice(version) {
 
 async function showUpdateReleaseNotice() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
-  if (mainWindow.webContents.getURL() !== SERVER_URL) {
+  if (!isHollowRunAppContentUrl(mainWindow.webContents.getURL())) {
     mainWindow.webContents.once('did-finish-load', showUpdateReleaseNotice);
     return;
   }
@@ -728,7 +739,7 @@ async function showUpdateReleaseNotice() {
 
 function presentInstalledUpdateNotice() {
   if (!pendingInstalledNotice || isUpdatePromptVisible || !mainWindow || mainWindow.isDestroyed()) return;
-  if (mainWindow.webContents.getURL() !== SERVER_URL) {
+  if (!isHollowRunAppContentUrl(mainWindow.webContents.getURL())) {
     mainWindow.webContents.once('did-finish-load', presentInstalledUpdateNotice);
     return;
   }
