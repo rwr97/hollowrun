@@ -4,6 +4,10 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+### Fixed
+
+- Update available and update ready prompts show again on launch and from Settings. HollowRun no longer skips the confirm dialog when the app URL includes a trailing slash.
+
 ## 2.0.9 - 2026-12-10
 
 ### Added
