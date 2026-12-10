@@ -4,10 +4,6 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
-### Fixed
-
-- Restored Total Time on the library stats row. HollowRun again reads Steam’s local playtime from UTF-16 `localconfig.vdf` files and same-line VDF braces, so the all-time library hours no longer stay stuck at 0h.
-
 ## 2.0.9 - 2026-12-10
 
 ### Added
@@ -20,6 +16,7 @@ All notable user-facing changes to HollowRun are documented here.
 
 ### Fixed
 
+- Restored Total Time on the library stats row. HollowRun again reads Steam’s local playtime from UTF-16 `localconfig.vdf` files and same-line VDF braces, so the all-time library hours no longer stay stuck at 0h.
 - Background Auto accept friend invite checks no longer show a busy/loading mouse cursor or a Checking status. Polls stay silent even if the interval is set very low.
 - Auto accept friend invites uses one long-lived watcher process instead of spawning a worker on every poll, so Windows no longer flashes a wait cursor every few seconds.
 
