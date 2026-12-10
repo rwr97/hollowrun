@@ -322,20 +322,9 @@ a:hover {
 }
 
 .shot figcaption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.2rem 0.8rem;
   margin-top: 0.7rem;
   color: var(--ink-dim);
   font-size: 0.9rem;
-}
-
-.shot figcaption time {
-  color: var(--ink-dim);
-  font-size: 0.8rem;
-  font-variant-numeric: tabular-nums;
 }
 
 @media (min-width: 900px) {
@@ -381,14 +370,6 @@ a:hover {
   margin: 0;
   font-size: 1.05rem;
   font-weight: 500;
-}
-
-.shot-viewer-time {
-  display: block;
-  margin-top: 0.15rem;
-  color: var(--ink-dim);
-  font-size: 0.82rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .shot-viewer-close {
