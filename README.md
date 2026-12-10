@@ -2,7 +2,8 @@
 
 HollowRun is a Windows desktop application for managing local Steam idling sessions, available as an installer or portable executable. It connects to the Steam client already running on the computer and does not request Steam credentials, Steam Guard codes, or an in-app sign-in.
 
-<img src="https://github.com/user-attachments/assets/78a839d1-e7e2-44e0-ac81-0a99fae39838" alt="HR">
+<img src="https://github.com/user-attachments/assets/b1061b32-74c3-46a5-9f0a-e4fb60343e7e" alt="HR">
+
 
 ## Features
 
