@@ -285,12 +285,36 @@ a:hover {
   color: var(--ink-soft);
 }
 
-.shot {
-  margin: 0 0 2.2rem;
-  max-width: 1100px;
+.shot-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: clamp(1.2rem, 2.4vw, 2rem);
+  max-width: 1200px;
+  margin-inline: auto;
 }
 
-.shot img {
+.shot {
+  min-width: 0;
+  margin: 0;
+}
+
+.shot-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  cursor: zoom-in;
+  text-align: left;
+}
+
+.shot-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.shot-open img {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 2px;
@@ -298,13 +322,112 @@ a:hover {
 }
 
 .shot figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.2rem 0.8rem;
   margin-top: 0.7rem;
   color: var(--ink-dim);
   font-size: 0.9rem;
 }
 
-.shot-lead {
+.shot figcaption time {
+  color: var(--ink-dim);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 900px) {
+  .shot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .shot:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    width: calc((100% - clamp(1.2rem, 2.4vw, 2rem)) / 2);
+    justify-self: center;
+  }
+}
+
+.shot-viewer {
+  width: min(94vw, 1400px);
   max-width: none;
+  max-height: 92vh;
+  max-height: 92dvh;
+  padding: clamp(0.7rem, 1.5vw, 1.25rem);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(2, 4, 7, 0.98);
+  color: var(--ink);
+  box-shadow: 0 1.5rem 5rem rgba(0, 0, 0, 0.65);
+}
+
+.shot-viewer::backdrop {
+  background: rgba(0, 0, 0, 0.86);
+  backdrop-filter: blur(4px);
+}
+
+.shot-viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.8rem;
+}
+
+.shot-viewer-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 500;
+}
+
+.shot-viewer-time {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--ink-dim);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.shot-viewer-close {
+  display: grid;
+  flex: 0 0 2.4rem;
+  width: 2.4rem;
+  height: 2.4rem;
+  place-items: center;
+  margin-left: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 2px;
+  background: #0b0e12;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: 1.55rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.shot-viewer-close:hover {
+  background: #151b22;
+  color: var(--ink);
+}
+
+.shot-viewer-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.shot-viewer-image {
+  display: block;
+  max-width: 100%;
+  max-height: calc(92vh - 5.5rem);
+  max-height: calc(92dvh - 5.5rem);
+  width: auto;
+  height: auto;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: 2px;
 }
 
 .download-layout {
