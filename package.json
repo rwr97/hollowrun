@@ -9,7 +9,7 @@
   "bugs": {
     "url": "https://github.com/rwr97/hollowrun/issues"
   },
-  "homepage": "https://github.com/rwr97/hollowrun#readme",
+  "homepage": "https://rwr97.github.io/hollowrun/",
   "main": "electron-main.cjs",
   "scripts": {
     "setup": "npm ci --prefix backend && npm ci --prefix frontend",
