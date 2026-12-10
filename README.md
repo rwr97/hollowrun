@@ -16,7 +16,7 @@ HollowRun is a Windows desktop application for managing local Steam idling sessi
 - Lets you save account-local Favorite Games from any game section with a right-click, then browse them from the dedicated Favorite Games section.
 - Provides an opt-in custom "In-Game" status through a managed hidden Steam shortcut.
 - Displays the active account's current public avatar, full or animated background, animated mini-profile background, and animated avatar frame when available.
-- Includes a Profile section with account-local controls, starting with an opt-in Auto accept friend invites switch for the active Steam account.
+- Includes a Profile section with account-local controls, starting with an opt-in Auto accept friend invites switch for the active Steam account. While HollowRun is open, it quietly accepts incoming invites, shows recently accepted friends in a popup, and can clear that list.
 - Provides an opt-in, disabled-by-default crash reporter with privacy-filtered diagnostics.
 
 ## Requirements
