@@ -76,6 +76,7 @@ CRASH_REPORTING.md
 !backend/worker-path.test.js
 !backend/profile-preferences.test.js
 !backend/friend-invite-parse.test.js
+!backend/steam-library-playtime.test.js
 test/
 tests/
 __tests__/

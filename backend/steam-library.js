@@ -15,6 +15,38 @@ import { runtime } from './runtime.js';
 // ===================================================================
 // PLAYTIME PARSER - localconfig.vdf
 // ===================================================================
+export function readSteamVdfText(filePath) {
+  const buffer = fs.readFileSync(filePath);
+  if (buffer.length === 0) return '';
+
+  // Steam often writes userdata VDFs as UTF-16 LE (with or without BOM).
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    return buffer.toString('utf16le', 2);
+  }
+  if (buffer.length >= 2 && buffer[0] === 0xfe && buffer[1] === 0xff) {
+    const swapped = Buffer.alloc(buffer.length - 2);
+    for (let index = 2; index + 1 < buffer.length; index += 2) {
+      swapped[index - 2] = buffer[index + 1];
+      swapped[index - 1] = buffer[index];
+    }
+    return swapped.toString('utf16le');
+  }
+  if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
+    return buffer.toString('utf8', 3);
+  }
+
+  const sampleLength = Math.min(buffer.length, 64);
+  let nulCount = 0;
+  for (let index = 1; index < sampleLength; index += 2) {
+    if (buffer[index] === 0) nulCount += 1;
+  }
+  if (nulCount >= Math.floor(sampleLength / 4)) {
+    return buffer.toString('utf16le');
+  }
+
+  return buffer.toString('utf8');
+}
+
 export function parsePlaytimeData(steamPath, accountId) {
   const playtimeMap = new Map(); // appId -> { playtimeMinutes, lastPlayed }
   const normalizedAccountId = String(accountId || '');
@@ -24,47 +56,89 @@ export function parsePlaytimeData(steamPath, accountId) {
   if (!fs.existsSync(configPath)) return playtimeMap;
 
   try {
-    const content = fs.readFileSync(configPath, 'utf8');
-    const lines = content.split('\n');
+    const content = readSteamVdfText(configPath);
+    const lines = content.split(/\r?\n/);
 
     let currentAppId = null;
     let inAppsBlock = false;
     let braceDepth = 0;
 
+    const ensureEntry = appId => {
+      if (!playtimeMap.has(appId)) {
+        playtimeMap.set(appId, { playtimeMinutes: 0, lastPlayed: 0 });
+      }
+      return playtimeMap.get(appId);
+    };
+
+    const openAppsBlock = () => {
+      inAppsBlock = true;
+      braceDepth = 1;
+      currentAppId = null;
+    };
+
     for (const rawLine of lines) {
       const line = rawLine.trim();
+      if (!line) continue;
 
-      if (line === '"apps"') {
-        inAppsBlock = true;
+      // Steam may write `"apps" {` or `"730" {` on one line.
+      if (!inAppsBlock) {
+        if (/^"apps"$/i.test(line)) {
+          inAppsBlock = true;
+          braceDepth = 0;
+          continue;
+        }
+        if (/^"apps"\s*\{$/i.test(line)) {
+          openAppsBlock();
+          continue;
+        }
         continue;
       }
 
-      if (inAppsBlock && line === '{' && braceDepth === 0) {
-        braceDepth = 1;
+      if (braceDepth === 0) {
+        if (line === '{') {
+          braceDepth = 1;
+          continue;
+        }
+        // A second apps opener without an opening brace means the first match was noise.
+        if (/^"apps"$/i.test(line)) continue;
+        if (/^"apps"\s*\{$/i.test(line)) {
+          openAppsBlock();
+          continue;
+        }
+        inAppsBlock = false;
         continue;
       }
-
-      if (!inAppsBlock || braceDepth < 1) continue;
 
       if (line === '{') {
-        braceDepth++;
+        braceDepth += 1;
         continue;
       }
       if (line === '}') {
-        braceDepth--;
+        braceDepth -= 1;
         if (braceDepth === 1) currentAppId = null;
-        if (braceDepth === 0) inAppsBlock = false;
+        if (braceDepth <= 0) {
+          inAppsBlock = false;
+          braceDepth = 0;
+          currentAppId = null;
+        }
         continue;
       }
 
       if (braceDepth === 1) {
+        const sameLineApp = line.match(/^"(\d+)"\s*\{$/);
+        if (sameLineApp) {
+          currentAppId = parseInt(sameLineApp[1], 10);
+          ensureEntry(currentAppId);
+          braceDepth = 2;
+          continue;
+        }
+
         const idMatch = line.match(/^"(\d+)"$/);
         if (idMatch) {
           currentAppId = parseInt(idMatch[1], 10);
-          if (!playtimeMap.has(currentAppId)) {
-            playtimeMap.set(currentAppId, { playtimeMinutes: 0, lastPlayed: 0 });
-          }
+          ensureEntry(currentAppId);
         }
+        continue;
       }
 
       if (braceDepth === 2 && currentAppId != null) {
@@ -73,7 +147,7 @@ export function parsePlaytimeData(steamPath, accountId) {
 
         const key = kvMatch[1];
         const value = kvMatch[2];
-        const entry = playtimeMap.get(currentAppId);
+        const entry = ensureEntry(currentAppId);
         if (key === 'Playtime' || key === 'playtime') {
           entry.playtimeMinutes = parseInt(value, 10) || 0;
         } else if (key === 'PlaytimeDisconnected') {
