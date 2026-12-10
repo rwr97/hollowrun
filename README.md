@@ -87,3 +87,9 @@ See [CHANGELOG.md](CHANGELOG.md) for release history and pending changes.
 ## Download
 
 [Releases](https://github.com/rwr97/hollowrun/releases)
+
+## Site
+
+The project page lives in [`docs/`](docs/) and is meant for GitHub Pages
+(`Settings → Pages → Deploy from a branch → /docs`).
+Once enabled it serves at [rwr97.github.io/hollowrun](https://rwr97.github.io/hollowrun/).

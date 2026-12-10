@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="HollowRun is a local Windows app for Steam idling. It talks to the Steam client already on your machine and never asks for credentials."
+    />
+    <meta name="theme-color" content="#010203" />
+    <meta property="og:title" content="HollowRun" />
+    <meta
+      property="og:description"
+      content="Local Steam idling for Windows. No credentials. No in-app sign-in."
+    />
+    <meta property="og:image" content="assets/screenshot-library.jpg" />
+    <meta property="og:type" content="website" />
+    <title>HollowRun</title>
+    <link rel="icon" href="assets/hollowrun.png" type="image/png" />
+    <link rel="preload" href="assets/screenshot-library.webp" as="image" type="image/webp" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="atmosphere" aria-hidden="true">
+      <div class="fog fog-a"></div>
+      <div class="fog fog-b"></div>
+      <div class="hall-light"></div>
+    </div>
+
+    <header class="top">
+      <a class="top-brand" href="#top" aria-label="HollowRun home">
+        <img src="assets/hollowrun.svg" width="28" height="28" alt="" />
+        <span>HollowRun</span>
+      </a>
+      <nav class="top-nav" aria-label="Primary">
+        <a href="#screens">Screens</a>
+        <a href="#download">Download</a>
+        <a href="https://github.com/rwr97/hollowrun">Source</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero" aria-labelledby="brand">
+        <div class="hero-copy">
+          <p class="presence">Windows · local Steam client</p>
+          <h1 id="brand">HollowRun</h1>
+          <p class="lede">
+            Idle installed games through the Steam client already running on your
+            machine. No Steam passwords. No Guard codes. No in-app sign-in.
+          </p>
+          <div class="cta">
+            <a class="btn" href="#download">Download</a>
+            <a class="text-link" href="https://github.com/rwr97/hollowrun">View source</a>
+          </div>
+        </div>
+
+        <div class="hero-plane" aria-hidden="true">
+          <picture>
+            <source srcset="assets/screenshot-library.webp" type="image/webp" />
+            <img
+              src="assets/screenshot-library.jpg"
+              alt=""
+              width="1600"
+              height="860"
+              fetchpriority="high"
+            />
+          </picture>
+          <div class="hero-fade"></div>
+        </div>
+      </section>
+
+      <section class="section" id="screens" aria-labelledby="screens-title">
+        <div class="section-head">
+          <h2 id="screens-title">Screens</h2>
+          <p>The same dark shell as the desktop app. Quiet panels, local library, live session.</p>
+        </div>
+
+        <figure class="shot shot-lead">
+          <picture>
+            <source srcset="assets/screenshot-session.webp" type="image/webp" />
+            <img
+              src="assets/screenshot-session.jpg"
+              alt="HollowRun installed games view with session panel"
+              width="1600"
+              height="860"
+              loading="lazy"
+            />
+          </picture>
+          <figcaption>Installed games and the current session strip.</figcaption>
+        </figure>
+
+        <figure class="shot">
+          <picture>
+            <source srcset="assets/screenshot-profile.webp" type="image/webp" />
+            <img
+              src="assets/screenshot-profile.jpg"
+              alt="HollowRun profile section with auto-accept friend invites"
+              width="1400"
+              height="522"
+              loading="lazy"
+            />
+          </picture>
+          <figcaption>Profile controls stay on the active Steam account.</figcaption>
+        </figure>
+      </section>
+
+      <section class="section" id="download" aria-labelledby="download-title">
+        <div class="section-head">
+          <h2 id="download-title">Download</h2>
+          <p>
+            Builds ship on GitHub Releases. Pick the installer or the portable
+            executable. Both need Windows 10/11 and a signed-in Steam desktop client.
+          </p>
+        </div>
+
+        <div class="download-layout">
+          <div class="download-block">
+            <p class="version" id="release-label">Latest release</p>
+            <ul class="download-list" id="download-list">
+              <li>
+                <a
+                  id="link-setup"
+                  href="https://github.com/rwr97/hollowrun/releases/latest"
+                >
+                  <span class="dl-copy">
+                    <span class="dl-name">Installer</span>
+                    <span class="dl-meta" id="meta-setup">HollowRun Setup · .exe</span>
+                  </span>
+                </a>
+              </li>
+              <li>
+                <a
+                  id="link-portable"
+                  href="https://github.com/rwr97/hollowrun/releases/latest"
+                >
+                  <span class="dl-copy">
+                    <span class="dl-name">Portable</span>
+                    <span class="dl-meta" id="meta-portable">HollowRun · .exe</span>
+                  </span>
+                </a>
+              </li>
+            </ul>
+            <p class="fine">
+              <a href="https://github.com/rwr97/hollowrun/releases">All releases</a>
+              ·
+              <a href="https://github.com/rwr97/hollowrun#readme">Build from source</a>
+            </p>
+          </div>
+
+          <div class="notes">
+            <h3>Before you run it</h3>
+            <ul>
+              <li>Start Steam and sign in first.</li>
+              <li>HollowRun reads the active local account only.</li>
+              <li>It never asks for Steam credentials.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <span>HollowRun</span>
+      <span class="sep" aria-hidden="true">·</span>
+      <a href="https://github.com/rwr97/hollowrun">github.com/rwr97/hollowrun</a>
+    </footer>
+
+    <script src="site.js" defer></script>
+  </body>
+</html>
