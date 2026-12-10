@@ -57,7 +57,7 @@ export const IDLE_HELPER_STDOUT_LIMIT = 2 * 1024 * 1024;
 export const IDLE_STOP_GRACE_MS = 4000;
 export const FRIEND_INVITE_POLL_INTERVAL_MS = 5_000;
 /** Floor so a mis-set 0/near-0 interval cannot keep a worker spawn (and wait cursor) running constantly. */
-export const FRIEND_INVITE_POLL_MIN_INTERVAL_MS = 1_000;
+export const FRIEND_INVITE_POLL_MIN_INTERVAL_MS = 250;
 export const FRIEND_INVITE_ACCEPT_TIMEOUT_MS = 45_000;
 export const FRIEND_INVITE_STDOUT_LIMIT = 64 * 1024;
 export const MAX_RECENT_ACCEPTED_FRIENDS = 25;
