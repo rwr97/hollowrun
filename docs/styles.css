@@ -11,6 +11,9 @@
   --hall: rgba(120, 150, 170, 0.07);
   --font: "IBM Plex Sans", "Segoe UI", sans-serif;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --radius-sm: 14px;
+  --radius-md: 20px;
+  --radius-lg: 28px;
 }
 
 *,
@@ -136,6 +139,7 @@ a:hover {
 .top-brand img {
   width: 28px;
   height: 28px;
+  border-radius: 8px;
   filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.35));
 }
 
@@ -211,9 +215,9 @@ a:hover {
   align-items: center;
   justify-content: center;
   min-height: 2.55rem;
-  padding: 0.55rem 1.15rem;
+  padding: 0.55rem 1.25rem;
   border: 1px solid rgba(7, 143, 242, 0.55);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: rgba(7, 143, 242, 0.12);
   color: var(--accent-ink);
   font-weight: 400;
@@ -252,6 +256,7 @@ a:hover {
   object-fit: cover;
   object-position: top center;
   opacity: 1;
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
   mask-image: linear-gradient(180deg, #000 70%, transparent 100%);
 }
 
@@ -303,10 +308,11 @@ a:hover {
   width: 100%;
   padding: 0;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--radius-md);
   background: transparent;
   cursor: zoom-in;
   text-align: left;
+  overflow: hidden;
 }
 
 .shot-open:focus-visible {
@@ -317,7 +323,7 @@ a:hover {
 .shot-open img {
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius-md);
   background: #05070a;
 }
 
@@ -347,7 +353,7 @@ a:hover {
   padding: clamp(0.7rem, 1.5vw, 1.25rem);
   overflow: auto;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: var(--radius-lg);
   background: rgba(2, 4, 7, 0.98);
   color: var(--ink);
   box-shadow: 0 1.5rem 5rem rgba(0, 0, 0, 0.65);
@@ -380,7 +386,7 @@ a:hover {
   place-items: center;
   margin-left: 1rem;
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius-sm);
   background: #0b0e12;
   color: var(--ink-soft);
   font: inherit;
@@ -408,7 +414,7 @@ a:hover {
   height: auto;
   margin-inline: auto;
   border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: var(--radius-md);
 }
 
 .download-layout {
@@ -456,7 +462,9 @@ a:hover {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 1rem 0.15rem;
+  padding: 1rem 0.65rem;
+  margin-inline: -0.5rem;
+  border-radius: var(--radius-sm);
   text-decoration: none;
   transition: background 0.15s ease, padding-left 0.15s ease;
 }
@@ -478,7 +486,7 @@ a:hover {
 
 .download-list a:hover {
   background: rgba(255, 255, 255, 0.025);
-  padding-left: 0.45rem;
+  padding-left: 0.9rem;
 }
 
 .download-list a:hover .dl-name {
