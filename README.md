@@ -8,22 +8,7 @@ HollowRun is a Windows desktop application for managing local Steam idling sessi
 
 <nav>
 <ul>
-  <li><a href="#features">Features</a>
-    <ul>
-      <li><a href="#installed-games-and-play-history">Installed games and play history</a></li>
-      <li><a href="#owned-games-search">Owned games search</a></li>
-      <li><a href="#card-drop-discovery">Card-drop discovery</a></li>
-      <li><a href="#card-drop-refresh">Card-drop refresh</a></li>
-      <li><a href="#card-drop-queue">Card-drop queue</a></li>
-      <li><a href="#playtime-and-session-timer">Playtime and session timer</a></li>
-      <li><a href="#achievement-manager">Achievement Manager</a></li>
-      <li><a href="#favorite-games">Favorite Games</a></li>
-      <li><a href="#custom-in-game-status">Custom In-Game status</a></li>
-      <li><a href="#steam-profile-appearance">Steam profile appearance</a></li>
-      <li><a href="#profile-controls-and-friend-invites">Profile controls and friend invites</a></li>
-      <li><a href="#crash-reporter">Crash reporter</a></li>
-    </ul>
-  </li>
+  <li><a href="#features">Features</a></li>
   <li><a href="#download">Download</a></li>
 </ul>
 </nav>
