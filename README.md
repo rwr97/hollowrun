@@ -4,21 +4,44 @@ HollowRun is a Windows desktop application for managing local Steam idling sessi
 
 <img src="https://rwr97.github.io/hollowrun/assets/Screenshot%202026-12-10%20113918.png" alt="HR">
 
+## Navigation
+
+<nav>
+<ul>
+  <li><a href="#features">Features</a>
+    <ul>
+      <li><a href="#installed-games-and-play-history">Installed games and play history</a></li>
+      <li><a href="#owned-games-search">Owned games search</a></li>
+      <li><a href="#card-drop-discovery">Card-drop discovery</a></li>
+      <li><a href="#card-drop-refresh">Card-drop refresh</a></li>
+      <li><a href="#card-drop-queue">Card-drop queue</a></li>
+      <li><a href="#playtime-and-session-timer">Playtime and session timer</a></li>
+      <li><a href="#achievement-manager">Achievement Manager</a></li>
+      <li><a href="#favorite-games">Favorite Games</a></li>
+      <li><a href="#custom-in-game-status">Custom In-Game status</a></li>
+      <li><a href="#steam-profile-appearance">Steam profile appearance</a></li>
+      <li><a href="#profile-controls-and-friend-invites">Profile controls and friend invites</a></li>
+      <li><a href="#crash-reporter">Crash reporter</a></li>
+    </ul>
+  </li>
+  <li><a href="#download">Download</a></li>
+</ul>
+</nav>
 
 ## Features
 
-- Reads the active account's installed games and local Steam play history.
-- Searches and displays verified games owned by the active Steam account.
-- Streams games with Steam trading-card drops remaining into the interface as each badge page is scanned.
-- Refreshes card-drop results on demand while keeping the current results visible during a scan.
-- Runs the card-drop queue sequentially or starts up to Steam's 32-AppID limit together; later overflow stays queued.
-- Shows total Steam playtime alongside the current session timer for running games.
-- Includes an Achievement Manager that reads achievement progress and icons through the active Steam client, with individual and bulk edit controls and ranking-site risk warnings.
-- Lets you save account-local Favorite Games from any game section with a right-click, then browse them from the dedicated Favorite Games section.
-- Provides an opt-in custom "In-Game" status through a managed hidden Steam shortcut.
-- Displays the active account's current public avatar, full or animated background, animated mini-profile background, and animated avatar frame when available.
-- Includes a Profile section with account-local controls, starting with an opt-in Auto accept friend invites switch for the active Steam account. While HollowRun is open, it quietly accepts incoming invites, shows recently accepted friends in a popup, and can clear that list.
-- Provides an opt-in, disabled-by-default crash reporter with privacy-filtered diagnostics.
+- <a id="installed-games-and-play-history"></a>Reads the active account's installed games and local Steam play history.
+- <a id="owned-games-search"></a>Searches and displays verified games owned by the active Steam account.
+- <a id="card-drop-discovery"></a>Streams games with Steam trading-card drops remaining into the interface as each badge page is scanned.
+- <a id="card-drop-refresh"></a>Refreshes card-drop results on demand while keeping the current results visible during a scan.
+- <a id="card-drop-queue"></a>Runs the card-drop queue sequentially or starts up to Steam's 32-AppID limit together; later overflow stays queued.
+- <a id="playtime-and-session-timer"></a>Shows total Steam playtime alongside the current session timer for running games.
+- <a id="achievement-manager"></a>Includes an Achievement Manager that reads achievement progress and icons through the active Steam client, with individual and bulk edit controls and ranking-site risk warnings.
+- <a id="favorite-games"></a>Lets you save account-local Favorite Games from any game section with a right-click, then browse them from the dedicated Favorite Games section.
+- <a id="custom-in-game-status"></a>Provides an opt-in custom "In-Game" status through a managed hidden Steam shortcut.
+- <a id="steam-profile-appearance"></a>Displays the active account's current public avatar, full or animated background, animated mini-profile background, and animated avatar frame when available.
+- <a id="profile-controls-and-friend-invites"></a>Includes a Profile section with account-local controls, starting with an opt-in Auto accept friend invites switch for the active Steam account. While HollowRun is open, it quietly accepts incoming invites, shows recently accepted friends in a popup, and can clear that list.
+- <a id="crash-reporter"></a>Provides an opt-in, disabled-by-default crash reporter with privacy-filtered diagnostics.
 
 ## Requirements
 
