@@ -30,6 +30,7 @@ const {
 
 const SERVER_URL = 'http://127.0.0.1:3824';
 const GITHUB_REPOSITORY_URL = 'https://github.com/rwr97/hollowrun';
+const HOME_PAGE_URL = 'https://rwr97.github.io/hollowrun/';
 const RELEASES_URL = 'https://github.com/rwr97/hollowrun/releases';
 const GITHUB_API_URL = 'https://api.github.com/repos/rwr97/hollowrun';
 const UPDATE_NOTICE_FILE = 'update-notice-pending.json';
@@ -125,6 +126,7 @@ function getPublicSettings() {
 ipcMain.handle('settings:get', () => getPublicSettings());
 
 ipcMain.handle('app:open-repository', () => shell.openExternal(GITHUB_REPOSITORY_URL));
+ipcMain.handle('app:open-home-page', () => shell.openExternal(HOME_PAGE_URL));
 
 ipcMain.handle('app:open-releases', () => shell.openExternal(RELEASES_URL));
 

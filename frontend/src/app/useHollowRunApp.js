@@ -4,7 +4,7 @@ import {
 } from '../app-utils.js';
 import { GAMES_PER_PAGE, MAX_RECENT_GAMES, METADATA_CHUNK_SIZE, NEIGHBOUR_PREFETCH_DELAY_MS, LIBRARY_REFRESH_INTERVAL_MS, CARD_DROP_REFRESH_INTERVAL_MS, QUEUE_CARD_DROP_REFRESH_INTERVAL_MS, BULK_QUEUE_CARD_DROP_REFRESH_INTERVAL_MS, RUNNING_CARD_DROP_CHECK_CONCURRENCY, MAX_CONCURRENT_CARD_GAMES, TASK_QUEUE_STORAGE_PREFIX, FAVORITE_GAMES_STORAGE_PREFIX } from './constants.js';
 import { requestJson, streamCardDrops, readStoredTaskQueue, readFavoriteGames } from './api.js';
-import { clearBusyCursor, setSilentAutoAcceptCursor } from './clearBusyCursor.js';
+import { clearBusyCursor, setAppReadyCursorMode } from './clearBusyCursor.js';
 
 export function useHollowRunApp() {
   const [status, setStatus] = useState(null);
@@ -103,7 +103,6 @@ export function useHollowRunApp() {
       ]);
       setStatus(statusRes);
       setProfilePreferences(statusRes.profilePreferences || null);
-      if (statusRes.profilePreferences?.autoAcceptFriendInvites === true) clearBusyCursor();
       setSessions(sessionsRes.sessions || []);
       setErrorMessage(previous => previous.startsWith('Failed to connect to the HollowRun backend:') ? '' : previous);
     } catch (err) {
@@ -326,17 +325,19 @@ export function useHollowRunApp() {
     }
   };
 
-  // Keep background friend-invite polls silent: no wait/progress cursor while checks run.
+  // After launch loading, suppress wait/progress cursors for all background work.
   useEffect(() => {
-    const enabled = profilePreferences?.autoAcceptFriendInvites === true;
-    setSilentAutoAcceptCursor(enabled);
-    if (!enabled) return undefined;
+    if (loading) {
+      setAppReadyCursorMode(false);
+      return undefined;
+    }
+    setAppReadyCursorMode(true);
     const interval = setInterval(clearBusyCursor, 100);
     return () => {
       clearInterval(interval);
-      setSilentAutoAcceptCursor(false);
+      setAppReadyCursorMode(false);
     };
-  }, [profilePreferences?.autoAcceptFriendInvites]);
+  }, [loading]);
 
   const fetchLibraryData = useCallback(async () => {
     try {

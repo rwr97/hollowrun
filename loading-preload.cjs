@@ -11,6 +11,7 @@ const hollowrunApi = {
   setAutomaticUpdates: enabled => ipcRenderer.invoke('settings:set-automatic-updates', enabled),
   checkForUpdates: () => ipcRenderer.invoke('app:check-for-updates'),
   openReleasesPage: () => ipcRenderer.invoke('app:open-releases'),
+  openHomePage: () => ipcRenderer.invoke('app:open-home-page'),
   openRepositoryPage: () => ipcRenderer.invoke('app:open-repository'),
   restart: () => ipcRenderer.invoke('app:restart'),
   clearCacheAndRestart: () => ipcRenderer.invoke('app:clear-cache-and-restart')

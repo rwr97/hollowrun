@@ -416,6 +416,14 @@
   padding: 16px 18px 0;
 }
 
+.settings-report-details .settings-actions {
+  padding: 12px 0 0;
+}
+
+.settings-report-details .settings-actions + .settings-actions {
+  padding-top: 8px;
+}
+
 .fatal-error-screen {
   display: grid;
   min-height: 100vh;
