@@ -86,7 +86,7 @@ See [CHANGELOG.md](CHANGELOG.md) for release history and pending changes.
 
 ## Download
 
-[Releases](https://github.com/rwr97/hollowrun/releases)
+https://rwr97.github.io/hollowrun/
 
 ## Site
 
