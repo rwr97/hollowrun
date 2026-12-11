@@ -63,24 +63,24 @@ body {
   line-height: 1.4;
 }
 
-/* Background auto-accept polls must not flash a wait/progress mouse cursor. */
-html.hollowrun-silent-auto-accept,
-html.hollowrun-silent-auto-accept body {
+/* After launch, background work must not flash a wait/progress mouse cursor. */
+html.hollowrun-suppress-busy-cursor,
+html.hollowrun-suppress-busy-cursor body {
   cursor: default !important;
 }
 
-html.hollowrun-silent-auto-accept button:not(:disabled),
-html.hollowrun-silent-auto-accept a,
-html.hollowrun-silent-auto-accept [role="button"]:not([aria-disabled="true"]),
-html.hollowrun-silent-auto-accept [role="switch"]:not(:disabled),
-html.hollowrun-silent-auto-accept .settings-toggle:not(:disabled),
-html.hollowrun-silent-auto-accept .nav-item,
-html.hollowrun-silent-auto-accept .sidebar-profile {
+html.hollowrun-suppress-busy-cursor button:not(:disabled),
+html.hollowrun-suppress-busy-cursor a,
+html.hollowrun-suppress-busy-cursor [role="button"]:not([aria-disabled="true"]),
+html.hollowrun-suppress-busy-cursor [role="switch"]:not(:disabled),
+html.hollowrun-suppress-busy-cursor .settings-toggle:not(:disabled),
+html.hollowrun-suppress-busy-cursor .nav-item,
+html.hollowrun-suppress-busy-cursor .sidebar-profile {
   cursor: pointer !important;
 }
 
-html.hollowrun-silent-auto-accept button:disabled,
-html.hollowrun-silent-auto-accept [aria-disabled="true"] {
+html.hollowrun-suppress-busy-cursor button:disabled,
+html.hollowrun-suppress-busy-cursor [aria-disabled="true"] {
   cursor: default !important;
 }
 

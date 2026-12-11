@@ -4,6 +4,16 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+### Changed
+
+- Settings Updates links to the HollowRun home page instead of the GitHub repository.
+- Send test report lives under Maintenance, below Clear app cache and restart.
+
+### Fixed
+
+- After HollowRun finishes launching, background work no longer shows a Windows busy/loading mouse cursor. Launch and update loading screens are unchanged.
+- Maintenance action buttons align with the Updates button row.
+
 ## 2.0.11 - 2026-12-11
 
 ### Fixed

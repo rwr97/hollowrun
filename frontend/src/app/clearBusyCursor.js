@@ -1,4 +1,4 @@
-const SILENT_AUTO_ACCEPT_CLASS = 'hollowrun-silent-auto-accept';
+const SUPPRESS_BUSY_CURSOR_CLASS = 'hollowrun-suppress-busy-cursor';
 
 /** Clear wait/progress cursors left on the document during background work. */
 export function clearBusyCursor() {
@@ -7,7 +7,7 @@ export function clearBusyCursor() {
       if (!target?.style) continue;
       const cursor = String(target.style.cursor || '').toLowerCase();
       if (cursor === 'wait' || cursor === 'progress') {
-        target.style.cursor = document.documentElement.classList.contains(SILENT_AUTO_ACCEPT_CLASS)
+        target.style.cursor = document.documentElement.classList.contains(SUPPRESS_BUSY_CURSOR_CLASS)
           ? 'default'
           : '';
       }
@@ -17,10 +17,13 @@ export function clearBusyCursor() {
   }
 }
 
-/** Force a normal cursor while background auto-accept polls are running. */
-export function setSilentAutoAcceptCursor(enabled) {
+/**
+ * After launch loading finishes, force a normal cursor so background work
+ * (polls, workers, status checks) never shows wait/progress.
+ */
+export function setAppReadyCursorMode(enabled) {
   try {
-    document.documentElement.classList.toggle(SILENT_AUTO_ACCEPT_CLASS, enabled === true);
+    document.documentElement.classList.toggle(SUPPRESS_BUSY_CURSOR_CLASS, enabled === true);
     if (enabled === true) {
       document.documentElement.style.cursor = 'default';
       if (document.body?.style) document.body.style.cursor = 'default';

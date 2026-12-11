@@ -78,10 +78,10 @@ export default function SettingsView({
           </button>
           <button
             type="button"
-            disabled={!window.hollowrun?.openRepositoryPage}
-            onClick={() => window.hollowrun.openRepositoryPage()}
+            disabled={!window.hollowrun?.openHomePage}
+            onClick={() => window.hollowrun.openHomePage()}
           >
-            <ExternalLink size={14} /> GitHub repo
+            <ExternalLink size={14} /> Home page
           </button>
           <button
             type="button"
@@ -141,19 +141,6 @@ export default function SettingsView({
           </p>
         </div>
 
-        {testReportsAvailable && (
-          <div className="settings-actions">
-            <button
-              type="button"
-              disabled={!active || restartRequired || isBusy}
-              title={!active ? 'Enable reporting and restart HollowRun first' : 'Send a test event to Sentry'}
-              onClick={onTestReport}
-            >
-              <Send size={14} /> {pendingAction === 'test' ? 'Sending...' : 'Send test report'}
-            </button>
-          </div>
-        )}
-
         {restartRequired && (
           <div className="settings-notice" role="status">
             <span>Your preference is saved. Restart HollowRun to {enabled ? 'start' : 'fully stop'} reporting.</span>
@@ -181,6 +168,18 @@ export default function SettingsView({
               <Database size={14} /> {pendingAction === 'clear-cache' ? 'Clearing...' : 'Clear app cache and restart'}
             </button>
           </div>
+          {testReportsAvailable && (
+            <div className="settings-actions">
+              <button
+                type="button"
+                disabled={!active || restartRequired || isBusy}
+                title={!active ? 'Enable reporting and restart HollowRun first' : 'Send a test event to Sentry'}
+                onClick={onTestReport}
+              >
+                <Send size={14} /> {pendingAction === 'test' ? 'Sending...' : 'Send test report'}
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </section>
