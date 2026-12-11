@@ -38,9 +38,7 @@ HollowRun is a Windows desktop application for managing local Steam idling sessi
 
 ## Experimental custom In-Game label
 
-Open the expandable Steam profile menu in HollowRun and choose **Enable hidden ghost**. This opt-in creates Steam's `.cef-enable-remote-debugging` marker, so Steam must be restarted once. Local Steam UI debugging remains enabled while that marker is installed; disable the feature from the same menu to remove HollowRun's marker and managed shortcut.
-
-When applied, HollowRun creates or updates a non-Steam shortcut, moves it into Steam's Hidden collection, and runs a heartbeat-only helper under the chosen label. It is intended for Friends & Chat. Steam may still show the real Steam game on the public Community profile, and the shortcut remains visible under Hidden Games or in some running-game surfaces.
+Open the expandable Steam profile menu in HollowRun and choose **Enable hidden ghost**. This opt-in creates Steam's `.cef-enable-remote-debugging` marker Local Steam UI debugging remains enabled while that marker is installed; disable the feature from the same menu to remove HollowRun's marker and managed shortcut.
 
 ## Build
 
