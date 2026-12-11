@@ -54,10 +54,14 @@
         "nsis",
         "portable"
       ],
-      "icon": "frontend/public/hollowrun.png"
+      "icon": "frontend/public/hollowrun.png",
+      "artifactName": "${productName}-${version}.${ext}"
+    },
+    "nsis": {
+      "artifactName": "${productName}-Setup-${version}.${ext}"
     },
     "portable": {
-      "artifactName": "${productName} ${version}.${ext}"
+      "artifactName": "${productName}-${version}.${ext}"
     },
     "extraResources": [
       {

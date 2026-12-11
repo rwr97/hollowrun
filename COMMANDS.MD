@@ -19,32 +19,48 @@ npm.cmd run setup
 npm.cmd run build
 ```
 
-Output:
+Output (hyphenated names only — no spaces or dots in the basename):
 
 ```text
-dist-electron\HollowRun <version>.exe
-dist-electron\HollowRun Setup <version>.exe
+dist-electron\HollowRun-<version>.exe
+dist-electron\HollowRun-Setup-<version>.exe
+dist-electron\HollowRun-Setup-<version>.exe.blockmap
+dist-electron\latest.yml
+dist-electron\portable-update.json
 ```
+
+Release assets must keep those exact names. `latest.yml` and `portable-update.json`
+point at `HollowRun-Setup-<version>.exe` and `HollowRun-<version>.exe`.
 
 ## Publish a release with auto-updates
 
 The NSIS installer and portable executable both check GitHub Releases for
 updates. The portable updater replaces the executable at its current location;
-the Settings release-page link remains available for manual downloads. The
-current source version is 2.0.6 and should be tagged before publishing:
+the Settings release-page link remains available for manual downloads. Tag the
+current source version before publishing:
 
 ```powershell
 npm.cmd run version:patch
-git tag 2.0.6
+git tag <version>
 ```
 
 Set `GH_TOKEN` in the release environment to a GitHub token that can create and
 upload releases, then run `npm.cmd run release:publish` from that version tag.
 The command builds both Windows targets and publishes a non-draft GitHub
 release with the NSIS updater metadata and the `portable-update.json` manifest.
-Do not omit `latest.yml`, its matching installer `.blockmap`, or
-`portable-update.json` when managing release assets manually; they must come
-from the same build as their respective executables.
+Upload these assets with the hyphenated names unchanged:
+
+```text
+HollowRun-<version>.exe
+HollowRun-Setup-<version>.exe
+HollowRun-Setup-<version>.exe.blockmap
+latest.yml
+portable-update.json
+```
+
+Do not rename them to spaced or dotted forms. `latest.yml`, the matching
+installer `.blockmap`, and `portable-update.json` must come from the same build
+as their respective executables.
 
 The ordinary `npm.cmd run build` command builds locally and never publishes.
 

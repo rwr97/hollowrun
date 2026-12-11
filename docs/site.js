@@ -52,7 +52,7 @@
     .then((release) => {
       const assets = Array.isArray(release.assets) ? release.assets : [];
       const setup = assets.find((asset) => /setup/i.test(asset.name) && /\.exe$/i.test(asset.name) && !/blockmap/i.test(asset.name));
-      const portable = assets.find((asset) => !/setup/i.test(asset.name) && /^HollowRun[.\s].*\.exe$/i.test(asset.name));
+      const portable = assets.find((asset) => !/setup/i.test(asset.name) && /^HollowRun[-.\s_].*\.exe$/i.test(asset.name));
 
       if (releaseLabel) {
         releaseLabel.textContent = release.tag_name

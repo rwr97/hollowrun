@@ -116,9 +116,14 @@ async function fetchLatestPortableUpdate(currentVersion, fetchImpl = globalThis.
     const release = await releaseResponse.json();
     const releaseVersion = String(release.tag_name || '').replace(/^v/i, '');
     if (!parseVersion(releaseVersion)) throw new Error('The latest portable release has an invalid version.');
+    const expectedNames = new Set([
+      `hollowrun-${releaseVersion}.exe`,
+      `hollowrun.${releaseVersion}.exe`,
+      `hollowrun ${releaseVersion}.exe`
+    ]);
     const asset = (release.assets || []).find(candidate => (
       typeof candidate?.name === 'string'
-      && candidate.name.toLowerCase() === `hollowrun.${releaseVersion}.exe`.toLowerCase()
+      && expectedNames.has(candidate.name.toLowerCase())
     ));
     const digest = String(asset?.digest || '');
     if (!asset || !/^sha256:[0-9a-f]{64}$/i.test(digest)) {

@@ -9,6 +9,7 @@ All notable user-facing changes to HollowRun are documented here.
 ### Fixed
 
 - Auto accept friend invites keeps checking in the background after it is turned on. Brief Steam client blips and watcher stdin EOF no longer stop the watcher until you toggle the setting again.
+- Windows installer and portable build artifacts use hyphenated names (`HollowRun-Setup-<version>.exe`, `HollowRun-<version>.exe`) so GitHub auto-update downloads match `latest.yml` and no longer 404.
 
 ## 2.0.10 - 2026-12-10
 

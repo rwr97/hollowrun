@@ -11,18 +11,26 @@ async function hashFile(filePath) {
   return hash.digest('base64');
 }
 
+function portableArtifactCandidates(version) {
+  // Prefer hyphenated names. Keep legacy dotted/spaced candidates for older local builds.
+  return [
+    `HollowRun-${version}.exe`,
+    `HollowRun.${version}.exe`,
+    `HollowRun ${version}.exe`
+  ];
+}
+
 exports.default = async function createPortableUpdateManifest(buildResult) {
   const version = String(packageJson.version || '');
-  const artifactFile = `HollowRun ${version}.exe`;
-  const file = `HollowRun.${version}.exe`;
+  const candidates = portableArtifactCandidates(version);
   const portablePath = buildResult.artifactPaths.find(
-    artifactPath => path.basename(artifactPath) === file
-      || path.basename(artifactPath) === artifactFile
+    artifactPath => candidates.includes(path.basename(artifactPath))
   );
   if (!portablePath) {
     throw new Error(`Could not find the portable executable for version ${version}.`);
   }
 
+  const file = `HollowRun-${version}.exe`;
   const stat = fs.statSync(portablePath);
   const manifest = {
     schemaVersion: 1,
