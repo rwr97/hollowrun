@@ -54,7 +54,7 @@ npm.cmd run build
 
 The outputs use hyphenated names:
 `dist-electron\HollowRun-Setup-<version>.exe` and
-`dist-electron\HollowRun-<version>.exe`. See [COMMANDS.MD](COMMANDS.MD) for the
+`dist-electron\HollowRun-<version>.exe`. See <a href="https://github.com/rwr97/hollowrun/blob/main/COMMANDS.MD" target="_blank">COMMANDS.md</a> for the
 complete build notes.
 
 ## Updates
