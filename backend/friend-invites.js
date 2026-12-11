@@ -27,6 +27,7 @@ import {
 import { runtime } from './runtime.js';
 
 const FRIEND_INVITE_WATCHER_RESTART_MS = 2_000;
+const FRIEND_INVITE_WATCHER_STALE_MS = 90_000;
 
 function ensureFriendInviteState() {
   if (!runtime.friendInviteAutoAccept) {
@@ -44,7 +45,8 @@ function ensureFriendInviteState() {
       stopRequested: false,
       killTimer: null,
       restartTimer: null,
-      stdoutBuffer: ''
+      stdoutBuffer: '',
+      startedAt: null
     };
   }
   const state = runtime.friendInviteAutoAccept;
@@ -55,6 +57,7 @@ function ensureFriendInviteState() {
   if (!Object.prototype.hasOwnProperty.call(state, 'killTimer')) state.killTimer = null;
   if (!Object.prototype.hasOwnProperty.call(state, 'restartTimer')) state.restartTimer = null;
   if (typeof state.stdoutBuffer !== 'string') state.stdoutBuffer = '';
+  if (!Object.prototype.hasOwnProperty.call(state, 'startedAt')) state.startedAt = null;
   return state;
 }
 
@@ -158,6 +161,7 @@ function requestFriendInviteWatcherStop(state) {
       signaled = true;
     }
   } catch {}
+  // stdin may be ignored for the watcher; stop.request + kill grace are enough.
   try {
     if (child.stdin?.writable) {
       child.stdin.write('stop\n');
@@ -186,6 +190,17 @@ function scheduleFriendInviteWatcherRestart(state) {
     startFriendInviteWatcher(state.steamId, { restart: true });
   }, FRIEND_INVITE_WATCHER_RESTART_MS);
   if (typeof state.restartTimer.unref === 'function') state.restartTimer.unref();
+}
+
+function friendInviteWatcherIsStale(state, now = Date.now()) {
+  const lastActivity = Number(state.lastRunAt) || Number(state.startedAt) || 0;
+  if (!lastActivity) return false;
+  const staleAfterMs = Math.max(
+    FRIEND_INVITE_WATCHER_STALE_MS,
+    friendInvitePollDelayMs() * 6,
+    FRIEND_INVITE_ACCEPT_TIMEOUT_MS + friendInvitePollDelayMs()
+  );
+  return now - lastActivity >= staleAfterMs;
 }
 
 function startFriendInviteWatcher(expectedSteamId, { restart = false } = {}) {
@@ -219,13 +234,15 @@ function startFriendInviteWatcher(expectedSteamId, { restart = false } = {}) {
   let child;
   try {
     // One long-lived watcher: avoids Windows CreateProcess wait-cursor flashes every poll.
+    // stdin is ignored on purpose — stop via stop.request + parent PID only. A piped stdin
+    // that later hits EOF would stop the C# watch loop after the first idle-command read.
     child = spawn(
       workerExe,
       ['--watch-friend-invites', steamId, String(friendInvitePollDelayMs())],
       {
         cwd: path.dirname(workerExe),
         env: createFriendInviteWatcherEnvironment(),
-        stdio: ['pipe', 'pipe', 'pipe'],
+        stdio: ['ignore', 'pipe', 'pipe'],
         windowsHide: true,
         detached: false
       }
@@ -241,6 +258,7 @@ function startFriendInviteWatcher(expectedSteamId, { restart = false } = {}) {
   state.workerDir = path.dirname(workerExe);
   state.stopRequested = false;
   state.stdoutBuffer = '';
+  state.startedAt = Date.now();
   state.lastError = restart ? state.lastError : null;
   if (state.killTimer) {
     clearTimeout(state.killTimer);
@@ -265,8 +283,9 @@ function startFriendInviteWatcher(expectedSteamId, { restart = false } = {}) {
   child.on('error', () => {
     if (state.process !== child) return;
     state.process = null;
+    state.startedAt = null;
     state.lastError = 'unavailable';
-    if (state.loopArmed && !state.stopRequested) scheduleFriendInviteWatcherRestart(state);
+    if (state.loopArmed) scheduleFriendInviteWatcherRestart(state);
   });
   child.on('exit', () => {
     if (state.process !== child) return;
@@ -274,11 +293,14 @@ function startFriendInviteWatcher(expectedSteamId, { restart = false } = {}) {
     state.stdoutBuffer = '';
     if (trailing) handleFriendInviteWatcherLine(state, trailing);
     state.process = null;
+    state.startedAt = null;
     if (state.killTimer) {
       clearTimeout(state.killTimer);
       state.killTimer = null;
     }
-    if (state.loopArmed && !state.stopRequested) {
+    // loopArmed false means the user/preference disabled watching. Any other exit should recover,
+    // including stops that were only meant to recycle the shared worker process.
+    if (state.loopArmed) {
       scheduleFriendInviteWatcherRestart(state);
     }
   });
@@ -290,13 +312,21 @@ export function syncFriendInviteAutoAccept() {
   const state = ensureFriendInviteState();
   const steamPath = getSteamPath();
   const activeUser = getConnectedSteamUser(steamPath);
-  const steamId = activeUser?.steamId ? String(activeUser.steamId) : '';
-  const enabled = getAccountProfilePreferences(steamId).autoAcceptFriendInvites === true;
+  const connectedSteamId = activeUser?.steamId ? String(activeUser.steamId) : '';
 
-  if (!enabled || !steamId) {
+  // Status polls call sync every few seconds. A brief Steam registry miss must not tear down
+  // the background watcher — that forced users to toggle auto-accept to check again.
+  const steamId = connectedSteamId
+    || (state.loopArmed && state.steamId ? String(state.steamId) : '');
+  if (!steamId) {
+    return false;
+  }
+
+  const enabled = getAccountProfilePreferences(steamId).autoAcceptFriendInvites === true;
+  if (!enabled) {
     stopFriendInviteAutoAccept();
-    if (state.steamId && state.steamId !== steamId) {
-      state.steamId = steamId;
+    if (connectedSteamId && state.steamId && state.steamId !== connectedSteamId) {
+      state.steamId = connectedSteamId;
       state.lastRunAt = null;
       state.lastAccepted = 0;
       state.lastError = null;
@@ -304,8 +334,10 @@ export function syncFriendInviteAutoAccept() {
     return false;
   }
 
-  const steamIdChanged = state.steamId && state.steamId !== steamId;
-  state.steamId = steamId;
+  const steamIdChanged = Boolean(
+    connectedSteamId && state.steamId && state.steamId !== connectedSteamId
+  );
+  state.steamId = connectedSteamId || steamId;
   state.loopArmed = true;
 
   if (steamIdChanged && state.process) {
@@ -315,10 +347,14 @@ export function syncFriendInviteAutoAccept() {
   }
 
   if (state.process && state.process.exitCode === null && !state.stopRequested) {
+    if (friendInviteWatcherIsStale(state)) {
+      requestFriendInviteWatcherStop(state);
+      scheduleFriendInviteWatcherRestart(state);
+    }
     return true;
   }
 
-  return startFriendInviteWatcher(steamId);
+  return startFriendInviteWatcher(state.steamId);
 }
 
 export function stopFriendInviteAutoAccept() {

@@ -4,6 +4,10 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+### Fixed
+
+- Auto accept friend invites keeps checking in the background after it is turned on. Brief Steam client blips and watcher stdin EOF no longer stop the watcher until you toggle the setting again.
+
 ## 2.0.10 - 2026-12-10
 
 ### Fixed

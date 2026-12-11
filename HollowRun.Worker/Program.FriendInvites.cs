@@ -66,9 +66,10 @@ namespace HollowRun.Worker
                 stopSignal.Set();
             };
 
-            // Same stop channels as idle: stdin "stop", stop.request, and parent PID death.
+            // Prefer stop.request + parent PID. Stdin "stop" is optional; EOF on stdin must not
+            // end the watch loop (idle's reader treats later EOF as stop, which killed background checks).
             ConcurrentQueue<string> commands = new();
-            Thread commandReader = new(() => ReadIdleCommands(commands, stopSignal)) {
+            Thread commandReader = new(() => ReadFriendInviteCommands(commands, stopSignal)) {
                 IsBackground = true
             };
             commandReader.Start();
@@ -95,6 +96,26 @@ namespace HollowRun.Worker
                 status = "STOPPED",
                 steamId = expectedSteamId
             });
+        }
+
+        private static void ReadFriendInviteCommands(
+            ConcurrentQueue<string> commands,
+            ManualResetEventSlim stopSignal
+        )
+        {
+            try
+            {
+                while (!stopSignal.IsSet)
+                {
+                    string? line = Console.In.ReadLine();
+                    if (line == null) return;
+                    commands.Enqueue(line);
+                }
+            }
+            catch
+            {
+                // Stdin unavailable — stop.request and parent PID still apply.
+            }
         }
 
         private static bool ShouldStopFriendInviteWatch(

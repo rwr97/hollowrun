@@ -32,7 +32,8 @@ export const runtime = {
     stopRequested: false,
     killTimer: null,
     restartTimer: null,
-    stdoutBuffer: ''
+    stdoutBuffer: '',
+    startedAt: null
   },
   activeSessions: new Map(),
   idleStartLocks: new Map(),
