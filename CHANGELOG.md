@@ -4,6 +4,12 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+## 2.2.0 - 2026-12-13
+
+### Added
+
+- Added an in-app feedback form that sends bug reports and feature requests directly to Sentry. Reports can include up to three images or MP4 clips up to 15 seconds, with a two-submission-per-installation hourly limit.
+
 ## 2.1.0 - 2026-12-13
 
 ### Changed

@@ -13,6 +13,7 @@ const hollowrunApi = {
   openReleasesPage: () => ipcRenderer.invoke('app:open-releases'),
   openHomePage: () => ipcRenderer.invoke('app:open-home-page'),
   openRepositoryPage: () => ipcRenderer.invoke('app:open-repository'),
+  submitFeedback: feedback => ipcRenderer.invoke('feedback:submit', feedback),
   restart: () => ipcRenderer.invoke('app:restart'),
   clearCacheAndRestart: () => ipcRenderer.invoke('app:clear-cache-and-restart')
 };

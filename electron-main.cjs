@@ -16,6 +16,7 @@ const {
   sendTestReport
 } = require('./crash-reporting.cjs');
 const { readSettings, writeSettings } = require('./settings.cjs');
+const { writeJsonAtomically } = require('./json-storage.cjs');
 const { requestLocalJson } = require('./local-service-client.cjs');
 const { getPortableRelaunchOptions } = require('./portable-relaunch.cjs');
 const portableUpdater = require('./portable-updater.cjs');
@@ -42,6 +43,20 @@ const SERVER_RETRY_INTERVAL_MS = 150;
 const DEFAULT_WINDOW_WIDTH = 1600;
 const DEFAULT_WINDOW_HEIGHT = 900;
 const DEFAULT_WINDOW_WORK_AREA_INSET = 48;
+const MAX_FEEDBACK_ATTACHMENTS = 3;
+const MAX_FEEDBACK_IMAGE_SIZE = 5 * 1024 * 1024;
+const MAX_FEEDBACK_VIDEO_SIZE = 10 * 1024 * 1024;
+const MAX_FEEDBACK_ATTACHMENT_TOTAL_SIZE = 10 * 1024 * 1024;
+const MAX_FEEDBACK_VIDEO_DURATION_SECONDS = 15;
+const MAX_FEEDBACK_SUBMISSIONS_PER_HOUR = 2;
+const FEEDBACK_SUBMISSION_WINDOW_MS = 60 * 60 * 1000;
+const FEEDBACK_ATTACHMENT_TYPES = Object.freeze({
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.mp4': 'video/mp4'
+});
 const LEGACY_STEAM_COMMUNITY_PARTITION = 'persist:hollowrun-steam-community';
 const LEGACY_STEAM_COMMUNITY_CLEANUP_MARKER = 'legacy-steam-community-cleared-v1';
 const instanceToken = crypto.randomBytes(32).toString('hex');
@@ -93,7 +108,10 @@ app.on('second-instance', () => {
 });
 
 const settingsFile = path.join(app.getPath('userData'), 'settings.json');
+const feedbackRateLimitFile = path.join(app.getPath('userData'), 'feedback-rate-limit.json');
 const crashReportingConfig = getCrashReportingConfig();
+let feedbackSentryClient;
+let feedbackSentryScope;
 let appSettings = readSettings(settingsFile);
 
 if (appSettings.diagnostics.autoSendCrashReports && crashReportingConfig.configured) {
@@ -127,6 +145,286 @@ ipcMain.handle('settings:get', () => getPublicSettings());
 
 ipcMain.handle('app:open-repository', () => shell.openExternal(GITHUB_REPOSITORY_URL));
 ipcMain.handle('app:open-home-page', () => shell.openExternal(HOME_PAGE_URL));
+
+function getFeedbackSentryClient() {
+  if (!crashReportingConfig.configured) {
+    throw new Error('The feedback service is not configured.');
+  }
+  if (feedbackSentryClient) {
+    return { Sentry: require('@sentry/electron/main'), client: feedbackSentryClient, scope: feedbackSentryScope };
+  }
+
+  const Sentry = require('@sentry/electron/main');
+  const client = new Sentry.NodeClient({
+    dsn: crashReportingConfig.dsn,
+    release: `hollowrun@${app.getVersion()}`,
+    environment: app.isPackaged ? 'production' : 'development',
+    defaultIntegrations: false,
+    integrations: [],
+    transport: Sentry.makeElectronTransport,
+    stackParser: Sentry.defaultStackParser,
+    sendClientReports: false,
+    sendDefaultPii: false,
+    enableLogs: false,
+    enableMetrics: false,
+    maxBreadcrumbs: 0,
+    includeServerName: false,
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: { request: false, response: false },
+      httpBodies: [],
+      urlQueryParams: false,
+      graphQL: { document: false, variables: false },
+      genAI: { inputs: false, outputs: false },
+      databaseQueryData: false,
+      stackFrameVariables: false,
+      frameContextLines: 0
+    }
+  });
+  client.init();
+
+  feedbackSentryClient = client;
+  feedbackSentryScope = new Sentry.Scope();
+  feedbackSentryScope.setClient(client);
+  return { Sentry, client, scope: feedbackSentryScope };
+}
+
+function readMp4Box(data, offset, parentEnd) {
+  if (offset + 8 > parentEnd) return null;
+
+  let size = data.readUInt32BE(offset);
+  const type = data.toString('ascii', offset + 4, offset + 8);
+  let headerSize = 8;
+  if (size === 1) {
+    if (offset + 16 > parentEnd) return null;
+    const extendedSize = data.readBigUInt64BE(offset + 8);
+    if (extendedSize > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+    size = Number(extendedSize);
+    headerSize = 16;
+  } else if (size === 0) {
+    size = parentEnd - offset;
+  }
+
+  if (size < headerSize || offset + size > parentEnd) return null;
+  return { type, payloadOffset: offset + headerSize, end: offset + size };
+}
+
+function getMp4DurationSeconds(data) {
+  const firstBox = readMp4Box(data, 0, data.length);
+  if (
+    firstBox?.type !== 'ftyp'
+    || firstBox.end - firstBox.payloadOffset < 8
+  ) return null;
+
+  let topLevelOffset = firstBox.end;
+  let topLevelBoxCount = 0;
+  while (topLevelOffset < data.length) {
+    topLevelBoxCount += 1;
+    if (topLevelBoxCount > 4096) return null;
+    const topLevelBox = readMp4Box(data, topLevelOffset, data.length);
+    if (!topLevelBox) return null;
+
+    if (topLevelBox.type === 'moov') {
+      let childOffset = topLevelBox.payloadOffset;
+      let childBoxCount = 0;
+      while (childOffset < topLevelBox.end) {
+        childBoxCount += 1;
+        if (childBoxCount > 4096) return null;
+        const childBox = readMp4Box(data, childOffset, topLevelBox.end);
+        if (!childBox) return null;
+        if (childBox.type === 'mvhd') {
+          const version = data[childBox.payloadOffset];
+          let timescale;
+          let duration;
+
+          if (version === 0) {
+            if (childBox.payloadOffset + 20 > childBox.end) return null;
+            timescale = data.readUInt32BE(childBox.payloadOffset + 12);
+            duration = data.readUInt32BE(childBox.payloadOffset + 16);
+          } else if (version === 1) {
+            if (childBox.payloadOffset + 32 > childBox.end) return null;
+            timescale = data.readUInt32BE(childBox.payloadOffset + 20);
+            const durationValue = data.readBigUInt64BE(childBox.payloadOffset + 24);
+            if (durationValue > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+            duration = Number(durationValue);
+          } else {
+            return null;
+          }
+
+          return timescale > 0 ? duration / timescale : null;
+        }
+        childOffset = childBox.end;
+      }
+      return null;
+    }
+
+    topLevelOffset = topLevelBox.end;
+  }
+  return null;
+}
+
+function hasExpectedFeedbackAttachmentSignature(data, extension) {
+  switch (extension) {
+    case '.png':
+      return data.length >= 57
+        && data.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
+        && data.toString('ascii', 12, 16) === 'IHDR'
+        && data.readUInt32BE(data.length - 12) === 0
+        && data.toString('ascii', data.length - 8, data.length - 4) === 'IEND';
+    case '.jpg':
+    case '.jpeg':
+      return data.length >= 4
+        && data[0] === 0xff
+        && data[1] === 0xd8
+        && data[2] === 0xff
+        && data[data.length - 2] === 0xff
+        && data[data.length - 1] === 0xd9;
+    case '.webp':
+      return data.length >= 12
+        && data.toString('ascii', 0, 4) === 'RIFF'
+        && data.readUInt32LE(4) === data.length - 8
+        && data.toString('ascii', 8, 12) === 'WEBP';
+    case '.mp4':
+      return Number.isFinite(getMp4DurationSeconds(data));
+    default:
+      return false;
+  }
+}
+
+function normalizeFeedbackAttachments(rawAttachments) {
+  if (rawAttachments == null) return [];
+  if (!Array.isArray(rawAttachments)) throw new Error('Choose valid feedback attachments.');
+  if (rawAttachments.length > MAX_FEEDBACK_ATTACHMENTS) {
+    throw new Error(`Attach up to ${MAX_FEEDBACK_ATTACHMENTS} files.`);
+  }
+
+  let totalSize = 0;
+  const attachments = rawAttachments.map(attachment => {
+    if (typeof attachment?.filename !== 'string' || !(attachment.data instanceof Uint8Array)) {
+      throw new Error('One of the feedback attachments could not be read.');
+    }
+
+    const filename = path.basename(attachment.filename.replaceAll('\\', '/'))
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .trim()
+      .slice(0, 120);
+    const extension = path.extname(filename).toLowerCase();
+    const contentType = FEEDBACK_ATTACHMENT_TYPES[extension];
+    if (!filename || !contentType) {
+      throw new Error('Use PNG, JPG, WEBP images or MP4 video.');
+    }
+
+    const dataSize = attachment.data.byteLength;
+    const maxSize = extension === '.mp4' ? MAX_FEEDBACK_VIDEO_SIZE : MAX_FEEDBACK_IMAGE_SIZE;
+    if (dataSize === 0 || dataSize > maxSize) {
+      throw new Error('Images must be 5 MB or less; MP4 videos must be 10 MB or less.');
+    }
+    totalSize += dataSize;
+    const data = Buffer.from(attachment.data.buffer, attachment.data.byteOffset, dataSize);
+    if (!hasExpectedFeedbackAttachmentSignature(data, extension)) {
+      throw new Error('An attachment does not match its file type.');
+    }
+    if (extension === '.mp4') {
+      const duration = getMp4DurationSeconds(data);
+      if (!Number.isFinite(duration) || duration <= 0 || duration > MAX_FEEDBACK_VIDEO_DURATION_SECONDS) {
+        throw new Error('MP4 videos must be valid and 15 seconds or shorter.');
+      }
+    }
+
+    return { filename, contentType, data };
+  });
+
+  if (totalSize > MAX_FEEDBACK_ATTACHMENT_TOTAL_SIZE) {
+    throw new Error('Attachments must total 10 MB or less.');
+  }
+  return attachments;
+}
+
+function reserveFeedbackSubmission() {
+  const now = Date.now();
+  let timestamps = [];
+
+  try {
+    const stored = JSON.parse(fs.readFileSync(feedbackRateLimitFile, 'utf8'));
+    if (stored?.version === 1 && Array.isArray(stored.timestamps)) {
+      timestamps = stored.timestamps
+        .filter(timestamp => Number.isSafeInteger(timestamp) && timestamp > now - FEEDBACK_SUBMISSION_WINDOW_MS && timestamp <= now)
+        .sort((left, right) => left - right);
+    }
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      // A damaged local limit file should not prevent a user from sending feedback.
+      timestamps = [];
+    }
+  }
+
+  if (timestamps.length >= MAX_FEEDBACK_SUBMISSIONS_PER_HOUR) {
+    const retryMinutes = Math.max(1, Math.ceil(
+      (timestamps[0] + FEEDBACK_SUBMISSION_WINDOW_MS - now) / 60000
+    ));
+    throw new Error(`Feedback limit reached. Try again in ${retryMinutes} min.`);
+  }
+
+  timestamps.push(now);
+  writeJsonAtomically(feedbackRateLimitFile, { version: 1, timestamps });
+}
+
+async function sendSentryFeedback(feedback) {
+  const type = feedback?.type;
+  if (type !== 'feature' && type !== 'bug') throw new Error('Choose a valid feedback type.');
+
+  const title = typeof feedback?.title === 'string' ? feedback.title.trim().slice(0, 120) : '';
+  const details = typeof feedback?.details === 'string' ? feedback.details.trim().slice(0, 600) : '';
+  if (!title || !details) throw new Error('Add a title and details before sending.');
+  const attachments = normalizeFeedbackAttachments(feedback?.attachments);
+
+  const { Sentry, client, scope } = getFeedbackSentryClient();
+  reserveFeedbackSubmission();
+  return new Promise((resolve, reject) => {
+    let eventId;
+    let unsubscribe;
+    const timeout = setTimeout(() => {
+      unsubscribe?.();
+      reject(new Error('Feedback delivery timed out. Check your internet connection and try again.'));
+    }, 30000);
+
+    unsubscribe = client.on('afterSendEvent', (event, response) => {
+      if (event.event_id !== eventId) return;
+      clearTimeout(timeout);
+      unsubscribe?.();
+      if (response?.statusCode >= 200 && response.statusCode < 300) {
+        resolve({ sent: true });
+      } else {
+        reject(new Error('Sentry could not accept this feedback. Please try again later.'));
+      }
+    });
+
+    try {
+      eventId = Sentry.captureFeedback({
+        message: `${type === 'bug' ? 'Bug report' : 'Feature request'}: ${title}\n\n${details}`,
+        source: 'hollowrun-feedback-form',
+        tags: { feedback_type: type }
+      }, { attachments }, scope);
+    } catch (error) {
+      clearTimeout(timeout);
+      unsubscribe?.();
+      reject(error);
+    }
+  });
+}
+
+ipcMain.handle('feedback:submit', async (_event, feedback) => {
+  try {
+    await sendSentryFeedback(feedback);
+    return { success: true };
+  } catch (error) {
+    return {
+      success: false,
+      message: error instanceof Error ? error.message : 'Could not send feedback. Please try again.'
+    };
+  }
+});
 
 ipcMain.handle('app:open-releases', () => shell.openExternal(RELEASES_URL));
 

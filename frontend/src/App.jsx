@@ -1,5 +1,6 @@
 import { useHollowRunApp } from './app/useHollowRunApp.js';
 import { AchievementManager } from './components/AchievementManager.jsx';
+import { FeedbackControl } from './components/FeedbackControl.jsx';
 import { GameLibrary } from './components/GameLibrary.jsx';
 import { LoadingScreen } from './components/LoadingScreen.jsx';
 import { MainHeader } from './components/MainHeader.jsx';
@@ -30,6 +31,7 @@ export default function App() {
         </video>
       )}
       {app.isElectron && <div className="window-drag-region" aria-hidden="true" />}
+      {app.isElectron && <FeedbackControl />}
       <Sidebar app={app} />
       <main className="main-content">
         <MainHeader app={app} />
