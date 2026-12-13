@@ -4,6 +4,8 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+## 2.1.0 - 2026-12-13
+
 ### Changed
 
 - Settings Updates links to the HollowRun home page instead of the GitHub repository.
