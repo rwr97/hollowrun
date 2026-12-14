@@ -4,6 +4,12 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+## 2.2.1 - 2026-12-14
+
+### Fixed
+
+- Windows startup now detects a missing .NET 10 x64 Desktop Runtime and shows an in-app download notice in both packaged and development builds.
+
 ## 2.2.0 - 2026-12-13
 
 ### Added
