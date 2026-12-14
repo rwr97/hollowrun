@@ -20,7 +20,7 @@ const { writeJsonAtomically } = require('./json-storage.cjs');
 const { requestLocalJson } = require('./local-service-client.cjs');
 const { getPortableRelaunchOptions } = require('./portable-relaunch.cjs');
 const portableUpdater = require('./portable-updater.cjs');
-const { isSteamClientReady } = require('./startup-gate.cjs');
+const { hasDotnetDesktopRuntime, isSteamClientReady } = require('./startup-gate.cjs');
 const {
   MIN_HEIGHT,
   MIN_WIDTH,
@@ -33,6 +33,7 @@ const SERVER_URL = 'http://127.0.0.1:3824';
 const GITHUB_REPOSITORY_URL = 'https://github.com/rwr97/hollowrun';
 const HOME_PAGE_URL = 'https://rwr97.github.io/hollowrun/';
 const RELEASES_URL = 'https://github.com/rwr97/hollowrun/releases';
+const DOTNET_DOWNLOAD_URL = 'https://dotnet.microsoft.com/en-us/download/dotnet/10.0/runtime';
 const GITHUB_API_URL = 'https://api.github.com/repos/rwr97/hollowrun';
 const UPDATE_NOTICE_FILE = 'update-notice-pending.json';
 const LOADING_PAGE_PATH = path.join(__dirname, 'loading.html');
@@ -64,6 +65,7 @@ let mainWindow;
 let serverProcess;
 let windowStateSaveTimer;
 let backendReady = false;
+let dotnetRuntimeRequired = false;
 let backendExitCode = null;
 let backendStderr = '';
 let isQuitting = false;
@@ -145,6 +147,8 @@ ipcMain.handle('settings:get', () => getPublicSettings());
 
 ipcMain.handle('app:open-repository', () => shell.openExternal(GITHUB_REPOSITORY_URL));
 ipcMain.handle('app:open-home-page', () => shell.openExternal(HOME_PAGE_URL));
+ipcMain.handle('app:open-dotnet-download', () => shell.openExternal(DOTNET_DOWNLOAD_URL));
+ipcMain.handle('app:quit', () => app.quit());
 
 function getFeedbackSentryClient() {
   if (!crashReportingConfig.configured) {
@@ -1121,6 +1125,7 @@ function publishStartupProgress() {
   const currentUrl = mainWindow.webContents.getURL();
   if (currentUrl !== LOADING_PAGE_URL && !currentUrl.startsWith(`${LOADING_PAGE_URL}?`)) return;
   mainWindow.webContents.send('startup-progress', startupState);
+  if (dotnetRuntimeRequired) mainWindow.webContents.send('dotnet-runtime-required');
 }
 
 function updateStartupProgress(progress, action) {
@@ -1325,6 +1330,14 @@ app.whenReady().then(async () => {
   if (!hasSingleInstanceLock) return;
 
   createWindow();
+  if (process.platform === 'win32' && !hasDotnetDesktopRuntime()) {
+    mainWindow.show();
+    mainWindow.focus();
+    dotnetRuntimeRequired = true;
+    publishStartupProgress();
+    return;
+  }
+
   startUpdateCheck();
   scheduleLegacySteamCommunityCleanup();
   updateStartupProgress(20, 'Starting local services...');

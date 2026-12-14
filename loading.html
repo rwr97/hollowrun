@@ -84,6 +84,56 @@
         line-height: 18px;
       }
 
+      .runtime-notice {
+        display: none;
+        grid-column: 1 / -1;
+        margin-top: 12px;
+        padding: 18px;
+        border: 1px solid #29313a;
+        border-radius: 10px;
+        background: #0c1015;
+      }
+
+      .runtime-notice.visible {
+        display: block;
+      }
+
+      .runtime-notice h2 {
+        margin: 0 0 8px;
+        font-size: 15px;
+      }
+
+      .runtime-notice p {
+        margin: 0;
+        color: #c7d5e0;
+        font-size: 12px;
+        line-height: 1.6;
+      }
+
+      .runtime-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 16px;
+      }
+
+      .runtime-actions button {
+        min-height: 34px;
+        padding: 0 12px;
+        border: 1px solid #34404b;
+        border-radius: 6px;
+        background: #151c23;
+        color: #f3f5f7;
+        font: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+
+      .runtime-actions button.primary {
+        border-color: #078ff2;
+        background: #078ff2;
+        color: white;
+      }
+
       .progress {
         position: relative;
         grid-column: 1 / -1;
@@ -113,7 +163,7 @@
   <body>
     <div class="titlebar" aria-hidden="true"></div>
     <main>
-      <div class="loader" role="status" aria-live="polite">
+      <div class="loader">
         <div class="mark" aria-hidden="true">
           <img src="./frontend/dist/hollowrun.svg" alt="" />
         </div>
@@ -124,6 +174,14 @@
           <span id="startup-progress-fill" class="progress-fill"></span>
         </div>
         <p id="startup-action" class="action">Preparing application window...</p>
+        <section id="runtime-notice" class="runtime-notice" aria-labelledby="runtime-title" aria-live="polite">
+          <h2 id="runtime-title">.NET 10 Desktop Runtime required</h2>
+          <p>HollowRun needs the .NET 10 Desktop Runtime for Windows to run its Steam features. Install it, then close and reopen HollowRun.</p>
+          <div class="runtime-actions">
+            <button id="download-dotnet" class="primary" type="button">Download .NET 10</button>
+            <button id="close-hollowrun" type="button">Close HollowRun</button>
+          </div>
+        </section>
       </div>
     </main>
   </body>

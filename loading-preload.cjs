@@ -13,6 +13,8 @@ const hollowrunApi = {
   openReleasesPage: () => ipcRenderer.invoke('app:open-releases'),
   openHomePage: () => ipcRenderer.invoke('app:open-home-page'),
   openRepositoryPage: () => ipcRenderer.invoke('app:open-repository'),
+  openDotnetDownloadPage: () => ipcRenderer.invoke('app:open-dotnet-download'),
+  closeApp: () => ipcRenderer.invoke('app:quit'),
   submitFeedback: feedback => ipcRenderer.invoke('feedback:submit', feedback),
   restart: () => ipcRenderer.invoke('app:restart'),
   clearCacheAndRestart: () => ipcRenderer.invoke('app:clear-cache-and-restart')
@@ -51,5 +53,20 @@ ipcRenderer.on('startup-progress', (_event, nextState) => {
   };
   renderStartupState();
 });
+
+ipcRenderer.on('dotnet-runtime-required', () => {
+  document.getElementById('startup-progress')?.setAttribute('hidden', '');
+  document.getElementById('startup-action')?.setAttribute('hidden', '');
+  document.getElementById('runtime-notice')?.classList.add('visible');
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('download-dotnet')?.addEventListener('click', () => {
+    hollowrunApi.openDotnetDownloadPage();
+  });
+  document.getElementById('close-hollowrun')?.addEventListener('click', () => {
+    hollowrunApi.closeApp();
+  });
+}, { once: true });
 
 window.addEventListener('DOMContentLoaded', renderStartupState, { once: true });
