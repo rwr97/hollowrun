@@ -95,9 +95,9 @@
   "license": "ISC",
   "type": "commonjs",
   "devDependencies": {
-    "@sentry/vite-plugin": "^5.4.0",
+    "@sentry/vite-plugin": "^11.27.0",
     "electron": "^43.2.0",
-    "electron-builder": "^26.15.3"
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "@sentry/electron": "^7.17.0",
