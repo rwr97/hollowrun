@@ -4,6 +4,17 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+## 2.2.2 - 2026-12-17
+
+### Added
+
+- Added a saved Auto-stop card drops toggle to the running-games panel. When enabled, eligible games stop after their remaining card drops are collected.
+- The running-games panel is available throughout the app except Settings; selected card-drop games are shown only in Games With Cards.
+
+### Changed
+
+- Card-drop selections now start together up to the 32-game limit. Larger selections run in batches and continue as each batch finishes; the separate one-by-one start action was removed.
+
 ## 2.2.1 - 2026-12-14
 
 ### Fixed

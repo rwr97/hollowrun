@@ -19,8 +19,9 @@ HollowRun is a Windows desktop application for managing local Steam idling sessi
 - <a id="owned-games-search"></a>Searches and displays verified games owned by the active Steam account.
 - <a id="card-drop-discovery"></a>Streams games with Steam trading-card drops remaining into the interface as each badge page is scanned.
 - <a id="card-drop-refresh"></a>Refreshes card-drop results on demand while keeping the current results visible during a scan.
-- <a id="card-drop-queue"></a>Runs the card-drop queue sequentially or starts up to Steam's 32-AppID limit together; later overflow stays queued.
-- <a id="playtime-and-session-timer"></a>Shows total Steam playtime alongside the current session timer for running games.
+- <a id="card-drop-queue"></a>Selects eligible games in Games With Cards and starts up to 32 together; larger selections continue in batches as each batch finishes.
+- <a id="playtime-and-session-timer"></a>Shows total Steam playtime and a running-games panel across app sections, except Settings.
+- <a id="auto-stop-card-drops"></a>Includes a saved Auto-stop card drops toggle to stop eligible games after their remaining card drops are collected.
 - <a id="achievement-manager"></a>Includes an Achievement Manager that reads achievement progress and icons through the active Steam client, with individual and bulk edit controls and ranking-site risk warnings.
 - <a id="favorite-games"></a>Lets you save account-local Favorite Games from any game section with a right-click, then browse them from the dedicated Favorite Games section.
 - <a id="custom-in-game-status"></a>Provides an opt-in custom "In-Game" status through a managed hidden Steam shortcut.

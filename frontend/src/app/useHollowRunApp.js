@@ -10,6 +10,13 @@ export function useHollowRunApp() {
   const [status, setStatus] = useState(null);
   const [games, setGames] = useState({ installed: [], libraryStats: null });
   const [sessions, setSessions] = useState([]);
+  const [autoStopCardDrops, setAutoStopCardDrops] = useState(() => {
+    try {
+      return localStorage.getItem('hollowrun.auto-stop-card-drops.v1') !== 'false';
+    } catch {
+      return true;
+    }
+  });
   const [activeTab, setActiveTab] = useState('installed');
   const [achievementSearchQuery, setAchievementSearchQuery] = useState('');
   const [isAchievementEditMode, setIsAchievementEditMode] = useState(false);
@@ -45,36 +52,43 @@ export function useHollowRunApp() {
   const [queuedGames, setQueuedGames] = useState([]);
   const [queueOwnerSteamId, setQueueOwnerSteamId] = useState(null);
   const [isQueueStarting, setIsQueueStarting] = useState(false);
-  const [queueStartingMode, setQueueStartingMode] = useState(null);
-  const [isQueueActive, setIsQueueActive] = useState(false);
-  const [queueCurrentAppId, setQueueCurrentAppId] = useState(null);
-  const [queueCurrentDropsRemaining, setQueueCurrentDropsRemaining] = useState(null);
+  const [isOverflowQueueActive, setIsOverflowQueueActive] = useState(false);
   const [bulkQueueAppIds, setBulkQueueAppIds] = useState([]);
   const [bulkQueueDropCounts, setBulkQueueDropCounts] = useState({});
   const [cardDrops, setCardDrops] = useState({
     status: 'idle', games: [], incomplete: false, scannedPages: 0, totalPages: 0
   });
   const queueStartInFlight = useRef(false);
-  const queueAdvanceInFlight = useRef(false);
-  const queueRunGeneration = useRef(0);
+  const overflowQueueAdvancePending = useRef(false);
+  const autoStopCardDropsRef = useRef(autoStopCardDrops);
+  autoStopCardDropsRef.current = autoStopCardDrops;
   const cardScanRequestId = useRef(0);
   const cardScanAbortController = useRef(null);
   const cardDropChecksInFlight = useRef(new Set());
   const runningCardDropRefreshInFlight = useRef(false);
   const bulkQueueStopsInFlight = useRef(new Set());
+  const autoStopRunsInFlight = useRef(new Set());
+  const autoStopEligibleAppIds = useRef(new Set());
   const profileMenuRef = useRef(null);
   const isBulkQueueActive = bulkQueueAppIds.length > 0;
-  const isAnyQueueActive = isQueueActive || isBulkQueueActive;
+  const isAnyQueueActive = isBulkQueueActive;
   const manuallyRunningAppIdsKey = useMemo(() => {
     const queueManagedAppIds = new Set(bulkQueueAppIds);
-    if (isQueueActive && queueCurrentAppId) queueManagedAppIds.add(queueCurrentAppId);
 
     return Array.from(new Set(sessions
       .map(session => Number(session?.appId))
       .filter(appId => isUsableGameAppId(appId) && !queueManagedAppIds.has(appId))))
       .sort((left, right) => left - right)
       .join(',');
-  }, [bulkQueueAppIds, isQueueActive, queueCurrentAppId, sessions]);
+  }, [bulkQueueAppIds, sessions]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('hollowrun.auto-stop-card-drops.v1', String(autoStopCardDrops));
+    } catch {
+      // The toggle remains available for this session if storage is unavailable.
+    }
+  }, [autoStopCardDrops]);
   
   const fetchData = useCallback(async () => {
     try {
@@ -594,13 +608,10 @@ export function useHollowRunApp() {
   }, [activeSteamId, cardDrops.status, fetchCardDrops]);
 
   useEffect(() => {
-    queueRunGeneration.current += 1;
-    setIsQueueActive(false);
-    setQueueCurrentAppId(null);
-    setQueueCurrentDropsRemaining(null);
+    setIsOverflowQueueActive(false);
+    overflowQueueAdvancePending.current = false;
     setBulkQueueAppIds([]);
     setBulkQueueDropCounts({});
-    setQueueStartingMode(null);
     if (!/^7656\d{13}$/.test(String(activeSteamId || ''))) {
       setQueuedGames([]);
       setQueueOwnerSteamId(null);
@@ -634,57 +645,11 @@ export function useHollowRunApp() {
   }, [activeSteamId, fetchCardDrops, isBulkQueueActive]);
 
   useEffect(() => {
-    if (!isQueueActive || !queueCurrentAppId) return undefined;
-    let cancelled = false;
-    const refreshCurrentGame = async () => {
-      const dropsRemaining = await refreshCardDropGame(queueCurrentAppId);
-      if (!cancelled && dropsRemaining !== null) setQueueCurrentDropsRemaining(dropsRemaining);
-    };
-
-    refreshCurrentGame();
-    const interval = setInterval(refreshCurrentGame, QUEUE_CARD_DROP_REFRESH_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [isQueueActive, queueCurrentAppId, refreshCardDropGame]);
-
-  useEffect(() => {
-    const appIds = manuallyRunningAppIdsKey
-      .split(',')
-      .map(Number)
-      .filter(appId => isUsableGameAppId(appId));
-    if (appIds.length === 0) return undefined;
-
-    let cancelled = false;
-    const refreshRunningGames = async () => {
-      if (runningCardDropRefreshInFlight.current) return;
-      runningCardDropRefreshInFlight.current = true;
-      let nextIndex = 0;
-
-      try {
-        await Promise.all(Array.from(
-          { length: Math.min(RUNNING_CARD_DROP_CHECK_CONCURRENCY, appIds.length) },
-          async () => {
-            while (!cancelled && nextIndex < appIds.length) {
-              const appId = appIds[nextIndex];
-              nextIndex += 1;
-              await refreshCardDropGame(appId);
-            }
-          }
-        ));
-      } finally {
-        runningCardDropRefreshInFlight.current = false;
-      }
-    };
-
-    refreshRunningGames();
-    const interval = setInterval(refreshRunningGames, QUEUE_CARD_DROP_REFRESH_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [manuallyRunningAppIdsKey, refreshCardDropGame]);
+    const activeAppIds = new Set(sessions.map(session => session.appId));
+    for (const appId of autoStopEligibleAppIds.current) {
+      if (!activeAppIds.has(appId)) autoStopEligibleAppIds.current.delete(appId);
+    }
+  }, [sessions]);
 
   useEffect(() => {
     if (!queueOwnerSteamId || queueOwnerSteamId !== activeSteamId) return;
@@ -867,14 +832,10 @@ export function useHollowRunApp() {
     setQueuedGames(previous => previous.filter(game => game.appId !== appId));
   };
 
-  const pauseTaskQueue = useCallback(() => {
-    queueRunGeneration.current += 1;
-    setIsQueueActive(false);
-    setQueueCurrentAppId(null);
-    setQueueCurrentDropsRemaining(null);
-    setBulkQueueAppIds([]);
-    setBulkQueueDropCounts({});
-  }, []);
+  const pauseOverflowQueue = () => {
+    setIsOverflowQueueActive(false);
+    overflowQueueAdvancePending.current = false;
+  };
 
   const removeBulkQueueRun = useCallback(appId => {
     setBulkQueueAppIds(previous => previous.filter(currentAppId => currentAppId !== appId));
@@ -886,14 +847,9 @@ export function useHollowRunApp() {
   }, []);
 
   const handleStopRun = async (appId) => {
-    const shouldRefreshDrops = queueCurrentAppId === appId
-      || bulkQueueAppIds.includes(appId)
+    const shouldRefreshDrops = bulkQueueAppIds.includes(appId)
       || cardDrops.games.some(game => game.appId === appId);
-    if (isQueueActive) {
-      pauseTaskQueue();
-    } else if (bulkQueueAppIds.includes(appId)) {
-      removeBulkQueueRun(appId);
-    }
+    if (bulkQueueAppIds.includes(appId)) removeBulkQueueRun(appId);
     try {
       await requestJson('/idle/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appid: appId }) });
       await fetchData();
@@ -905,12 +861,13 @@ export function useHollowRunApp() {
 
   const handleStopAll = async () => {
     const knownCardAppIds = new Set(cardDrops.games.map(game => game.appId));
-    if (queueCurrentAppId) knownCardAppIds.add(queueCurrentAppId);
     bulkQueueAppIds.forEach(appId => knownCardAppIds.add(appId));
     const cardAppIdsToRefresh = sessions
       .map(session => session.appId)
       .filter(appId => knownCardAppIds.has(appId));
-    pauseTaskQueue();
+    pauseOverflowQueue();
+    setBulkQueueAppIds([]);
+    setBulkQueueDropCounts({});
     try {
       await requestJson('/idle/stop-all', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
       await fetchData();
@@ -924,80 +881,7 @@ export function useHollowRunApp() {
     }
   };
 
-  const startTaskQueue = useCallback(async ({ continuing = false, runGeneration = null } = {}) => {
-    if (queueStartInFlight.current) return false;
-    if (!continuing && sessions.length > 0) {
-      setErrorMessage('Stop all running games before starting the card-drop queue.');
-      return false;
-    }
-
-    const eligibleAppIds = new Set(cardDrops.games.map(game => game.appId));
-    const runningAppIds = new Set(sessions.map(session => session.appId));
-    const nextGame = queuedGames.find(game => (
-      eligibleAppIds.has(game.appId) && !runningAppIds.has(game.appId)
-    ));
-    if (!nextGame) {
-      if (continuing) {
-        setIsQueueActive(false);
-        setQueueCurrentAppId(null);
-        setQueueCurrentDropsRemaining(null);
-      }
-      return false;
-    }
-    const nextDropsRemaining = cardDrops.games.find(game => game.appId === nextGame.appId)?.dropsRemaining
-      ?? nextGame.dropsRemaining
-      ?? null;
-
-    const generation = continuing
-      ? runGeneration
-      : queueRunGeneration.current + 1;
-    if (continuing && generation !== queueRunGeneration.current) return false;
-    if (!continuing) queueRunGeneration.current = generation;
-
-    queueStartInFlight.current = true;
-    setIsQueueStarting(true);
-    setQueueStartingMode('sequential');
-
-    try {
-      const response = await requestJson('/idle/start', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ appid: nextGame.appId, name: nextGame.name })
-      });
-      const result = response.results?.[0];
-      if (!result?.success) throw new Error(result?.error || 'Steam worker failed to start');
-      if (generation !== queueRunGeneration.current) {
-        await requestJson('/idle/stop', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ appid: nextGame.appId })
-        }).catch(() => {});
-        return false;
-      }
-
-      setQueuedGames(previous => previous.filter(game => game.appId !== nextGame.appId));
-      setQueueCurrentAppId(nextGame.appId);
-      setQueueCurrentDropsRemaining(nextDropsRemaining);
-      setIsQueueActive(true);
-      await fetchData();
-      return true;
-    } catch (error) {
-      setErrorMessage(`Could not start queued game ${nextGame.name}: ${error.message}`);
-      if (generation === queueRunGeneration.current) {
-        setIsQueueActive(false);
-        setQueueCurrentAppId(null);
-        setQueueCurrentDropsRemaining(null);
-      }
-      await fetchActivityData();
-      return false;
-    } finally {
-      queueStartInFlight.current = false;
-      setIsQueueStarting(false);
-      setQueueStartingMode(null);
-    }
-  }, [cardDrops.games, fetchActivityData, fetchData, queuedGames, sessions]);
-
-  const startAllQueuedGames = async () => {
+  const startAllQueuedGames = useCallback(async () => {
     if (queueStartInFlight.current) return false;
     if (sessions.length > 0 || isAnyQueueActive) {
       setErrorMessage('Stop all running games before starting every queued game.');
@@ -1009,16 +893,15 @@ export function useHollowRunApp() {
       ? status.maxIdleSessions
       : MAX_CONCURRENT_CARD_GAMES;
     const maximumSessions = Math.min(MAX_CONCURRENT_CARD_GAMES, Math.max(1, reportedMaximum));
-    const gamesToStart = queuedGames
-      .filter(game => eligibleAppIds.has(game.appId))
-      .slice(0, maximumSessions);
+    const eligibleQueuedGames = queuedGames.filter(game => eligibleAppIds.has(game.appId));
+    const gamesToStart = eligibleQueuedGames.slice(0, maximumSessions);
     if (gamesToStart.length === 0) return false;
 
-    const generation = queueRunGeneration.current + 1;
-    queueRunGeneration.current = generation;
+    const keepQueueActive = isOverflowQueueActive || eligibleQueuedGames.length > maximumSessions;
+    setIsOverflowQueueActive(keepQueueActive);
+    overflowQueueAdvancePending.current = false;
     queueStartInFlight.current = true;
     setIsQueueStarting(true);
-    setQueueStartingMode('all');
 
     try {
       const startResults = await Promise.all(gamesToStart.map(async game => {
@@ -1038,16 +921,8 @@ export function useHollowRunApp() {
       }));
       const successful = startResults.filter(result => result.success);
 
-      if (generation !== queueRunGeneration.current) {
-        await Promise.all(successful.map(({ game }) => requestJson('/idle/stop', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ appid: game.appId })
-        }).catch(() => {})));
-        return false;
-      }
-
       if (successful.length > 0) {
+        if (keepQueueActive) overflowQueueAdvancePending.current = true;
         const startedAppIds = new Set(successful.map(({ game }) => game.appId));
         const currentCounts = new Map(cardDrops.games.map(game => [game.appId, game.dropsRemaining]));
         setQueuedGames(previous => previous.filter(game => !startedAppIds.has(game.appId)));
@@ -1063,6 +938,9 @@ export function useHollowRunApp() {
           });
           return Array.from(next.values());
         });
+      } else {
+        setIsOverflowQueueActive(false);
+        overflowQueueAdvancePending.current = false;
       }
 
       const failed = startResults.filter(result => !result.success);
@@ -1075,17 +953,17 @@ export function useHollowRunApp() {
       await fetchData();
       return successful.length > 0;
     } catch (error) {
-      if (generation === queueRunGeneration.current) {
-        setErrorMessage(`Could not start the card-drop queue: ${error.message}`);
-      }
+      setErrorMessage(`Could not start the selected card-drop games: ${error.message}`);
       await fetchActivityData();
       return false;
     } finally {
       queueStartInFlight.current = false;
       setIsQueueStarting(false);
-      setQueueStartingMode(null);
     }
-  };
+  }, [
+    cardDrops.games, fetchActivityData, fetchData, isAnyQueueActive,
+    isOverflowQueueActive, queuedGames, sessions, status?.maxIdleSessions
+  ]);
 
   const gamesByAppId = useMemo(() => new Map(games.installed.map(game => {
     const enriched = enrichedGameInfo[game.appid];
@@ -1133,6 +1011,68 @@ export function useHollowRunApp() {
 
   const activeSessionMap = useMemo(() => new Map(sessions.map(s => [s.appId, s])), [sessions]);
   const bulkQueueAppIdSet = useMemo(() => new Set(bulkQueueAppIds), [bulkQueueAppIds]);
+
+  useEffect(() => {
+    const appIds = manuallyRunningAppIdsKey
+      .split(',')
+      .map(Number)
+      .filter(appId => isUsableGameAppId(appId));
+    if (appIds.length === 0) return undefined;
+
+    let cancelled = false;
+    const refreshRunningGames = async () => {
+      if (runningCardDropRefreshInFlight.current) return;
+      runningCardDropRefreshInFlight.current = true;
+      let nextIndex = 0;
+      let stoppedAny = false;
+
+      try {
+        await Promise.all(Array.from(
+          { length: Math.min(RUNNING_CARD_DROP_CHECK_CONCURRENCY, appIds.length) },
+          async () => {
+            while (!cancelled && nextIndex < appIds.length) {
+              const appId = appIds[nextIndex];
+              nextIndex += 1;
+              const knownDropsRemaining = cardDropCountsByAppId.get(appId);
+              const dropsRemaining = await refreshCardDropGame(appId);
+              if (Number.isSafeInteger(dropsRemaining) && dropsRemaining > 0) {
+                autoStopEligibleAppIds.current.add(appId);
+                continue;
+              }
+              const hadCardDrops = (Number.isSafeInteger(knownDropsRemaining) && knownDropsRemaining > 0)
+                || autoStopEligibleAppIds.current.has(appId);
+              if (!autoStopCardDropsRef.current || dropsRemaining !== 0 || !hadCardDrops || autoStopRunsInFlight.current.has(appId)) continue;
+
+              autoStopRunsInFlight.current.add(appId);
+              try {
+                await requestJson('/idle/stop', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ appid: appId })
+                });
+                stoppedAny = true;
+              } catch (error) {
+                setErrorMessage(`Could not auto-stop AppID ${appId}: ${error.message}`);
+              } finally {
+                autoStopRunsInFlight.current.delete(appId);
+              }
+            }
+          }
+        ));
+        if (stoppedAny) await fetchActivityData();
+      } finally {
+        runningCardDropRefreshInFlight.current = false;
+      }
+    };
+
+    refreshRunningGames();
+    const interval = setInterval(refreshRunningGames, QUEUE_CARD_DROP_REFRESH_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [autoStopCardDrops, cardDropCountsByAppId, fetchActivityData, manuallyRunningAppIdsKey, refreshCardDropGame]);
+
   const pendingQueuedGames = queuedGames
     .filter(game => cardDropAppIds.has(game.appId) && !activeSessionMap.has(game.appId))
     .map(game => {
@@ -1179,7 +1119,7 @@ export function useHollowRunApp() {
   }, [bulkQueueAppIds, cardDrops.games, cardDrops.incomplete, cardDrops.status, isBulkQueueActive]);
 
   useEffect(() => {
-    if (!isBulkQueueActive || isQueueStarting) return;
+    if (!autoStopCardDrops || !isBulkQueueActive || isQueueStarting) return;
     const completedAppIds = bulkQueueAppIds.filter(appId => (
       bulkQueueDropCounts[appId] === 0
       && activeSessionMap.has(appId)
@@ -1219,7 +1159,7 @@ export function useHollowRunApp() {
     };
 
     stopCompletedGames();
-  }, [activeSessionMap, bulkQueueAppIds, bulkQueueDropCounts, fetchActivityData, isBulkQueueActive, isQueueStarting]);
+  }, [activeSessionMap, autoStopCardDrops, bulkQueueAppIds, bulkQueueDropCounts, fetchActivityData, isBulkQueueActive, isQueueStarting]);
 
   useEffect(() => {
     if (!isBulkQueueActive || isQueueStarting) return;
@@ -1235,46 +1175,20 @@ export function useHollowRunApp() {
   }, [activeSessionMap, bulkQueueAppIds, isBulkQueueActive, isQueueStarting]);
 
   useEffect(() => {
-    if (
-      !isQueueActive
-      || !queueCurrentAppId
-      || queueCurrentDropsRemaining !== 0
-      || !activeSessionMap.has(queueCurrentAppId)
-      || queueAdvanceInFlight.current
-    ) return;
+    if (!isOverflowQueueActive || isQueueStarting || queueStartInFlight.current) return;
+    if (sessions.length > 0 || isBulkQueueActive) return;
+    if (pendingQueuedGames.length === 0) {
+      setIsOverflowQueueActive(false);
+      overflowQueueAdvancePending.current = false;
+      return;
+    }
+    if (!overflowQueueAdvancePending.current) return;
 
-    const completedAppId = queueCurrentAppId;
-    const generation = queueRunGeneration.current;
-    queueAdvanceInFlight.current = true;
-
-    const advanceQueue = async () => {
-      try {
-        await requestJson('/idle/stop', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ appid: completedAppId })
-        });
-        if (generation !== queueRunGeneration.current) return;
-
-        setQueueCurrentAppId(null);
-        setQueueCurrentDropsRemaining(null);
-        await fetchActivityData();
-        if (generation !== queueRunGeneration.current) return;
-        await startTaskQueue({ continuing: true, runGeneration: generation });
-      } catch (error) {
-        if (generation === queueRunGeneration.current) {
-          pauseTaskQueue();
-          setErrorMessage(`Could not advance the card-drop queue: ${error.message}`);
-        }
-      } finally {
-        queueAdvanceInFlight.current = false;
-      }
-    };
-
-    advanceQueue();
+    overflowQueueAdvancePending.current = false;
+    startAllQueuedGames();
   }, [
-    activeSessionMap, fetchActivityData, isQueueActive, pauseTaskQueue,
-    queueCurrentAppId, queueCurrentDropsRemaining, sessions, startTaskQueue
+    isBulkQueueActive, isOverflowQueueActive, isQueueStarting,
+    pendingQueuedGames.length, sessions.length, startAllQueuedGames
   ]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -1447,6 +1361,8 @@ export function useHollowRunApp() {
     status,
     games,
     sessions,
+    autoStopCardDrops,
+    setAutoStopCardDrops,
     activeTab,
     setActiveTab,
     achievementSearchQuery,
@@ -1488,10 +1404,7 @@ export function useHollowRunApp() {
     presenceFeedback,
     setPresenceFeedback,
     isQueueStarting,
-    queueStartingMode,
-    isQueueActive,
-    queueCurrentAppId,
-    queueCurrentDropsRemaining,
+    isOverflowQueueActive,
     bulkQueueDropCounts,
     cardDrops,
     profileMenuRef,
@@ -1521,7 +1434,7 @@ export function useHollowRunApp() {
     handleRemoveQueuedGame,
     handleStopRun,
     handleStopAll,
-    startTaskQueue,
+    pauseOverflowQueue,
     startAllQueuedGames,
     cardDropGames,
     cardDropCountsByAppId,

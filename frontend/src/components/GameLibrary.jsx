@@ -17,7 +17,6 @@ export function GameLibrary({ app }) {
     isStoreSearchPending,
     setGamePage,
     isQueueStarting,
-    queueCurrentAppId,
     cardDrops,
     isAnyQueueActive,
     activeSteamId,
@@ -231,10 +230,10 @@ export function GameLibrary({ app }) {
                       {activeTab === 'cards' && (
                         <button
                           className="manage-btn queue-btn"
-                          disabled={isQueued || queueCurrentAppId === game.appid}
+                          disabled={isQueued}
                           onClick={(e) => { e.stopPropagation(); handleQueueGame(game); }}
                         >
-                          <ListPlus size={14} /> {isQueued || queueCurrentAppId === game.appid ? 'Queued' : 'Queue'}
+                          <ListPlus size={14} /> {isQueued ? 'Added' : 'Add'}
                         </button>
                       )}
                     </div>

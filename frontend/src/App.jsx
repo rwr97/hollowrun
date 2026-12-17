@@ -14,7 +14,7 @@ export default function App() {
   if (app.loading) return <LoadingScreen isElectron={app.isElectron} />;
 
   return (
-    <div className={`app-layout ${app.isElectron ? 'electron-window' : ''} ${app.isSettingsView || app.isProfileView ? 'settings-view' : ''}`} style={app.profileWallpaperStyle}>
+    <div className={`app-layout ${app.isElectron ? 'electron-window' : ''} ${app.isSettingsView ? 'settings-view' : ''}`} style={app.profileWallpaperStyle}>
       {app.profileWallpaperVideoUrl && !app.profileWallpaperVideoLoadFailed && (
         <video
           className="profile-wallpaper-video"
@@ -63,7 +63,7 @@ export default function App() {
           <GameLibrary app={app} />
         )}
       </main>
-      {!app.isSettingsView && !app.isProfileView && !app.isAchievementsView && <SessionRail app={app} />}
+      {!app.isSettingsView && <SessionRail app={app} />}
     </div>
   );
 }

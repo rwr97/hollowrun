@@ -1,5 +1,5 @@
 import {
-  Gamepad2, Activity, Clock, ListChecks, Zap, Square, X, Play
+  Gamepad2, Activity, Clock, Zap, Square, X, Play, Power
 } from 'lucide-react';
 import {
   formatDropsLeft, formatTimer
@@ -9,24 +9,28 @@ import { MAX_CONCURRENT_CARD_GAMES } from '../app/constants.js';
 
 export function SessionRail({ app }) {
   const {
+    activeTab,
     sessions,
+    status,
+    autoStopCardDrops,
+    setAutoStopCardDrops,
     isQueueStarting,
-    queueStartingMode,
-    isQueueActive,
-    queueCurrentAppId,
-    queueCurrentDropsRemaining,
+    isOverflowQueueActive,
     bulkQueueDropCounts,
-    isBulkQueueActive,
     isAnyQueueActive,
     handleRemoveQueuedGame,
     handleStopRun,
     handleStopAll,
-    startTaskQueue,
     startAllQueuedGames,
+    pauseOverflowQueue,
     cardDropCountsByAppId,
     bulkQueueAppIdSet,
     pendingQueuedGames
   } = app;
+  const gameBatchLimit = Math.min(
+    MAX_CONCURRENT_CARD_GAMES,
+    Math.max(1, Number.isSafeInteger(status?.maxIdleSessions) ? status.maxIdleSessions : MAX_CONCURRENT_CARD_GAMES)
+  );
 
   return (
       <aside className="sidebar-right">
@@ -51,11 +55,19 @@ export function SessionRail({ app }) {
               <div className="session-stat-lbl"><Gamepad2 size={14} /> Games running</div>
               <div className="session-stat-val">{sessions.length}</div>
             </div>
-            <div className="session-stat-row">
-              <div className="session-stat-lbl"><ListChecks size={14} /> Tasks active</div>
-              <div className="session-stat-val">{sessions.length}</div>
-            </div>
           </div>
+
+          <button
+            type="button"
+            className={`auto-stop-toggle ${autoStopCardDrops ? 'enabled' : ''}`}
+            aria-pressed={autoStopCardDrops}
+            onClick={() => setAutoStopCardDrops(enabled => !enabled)}
+            title="Automatically stop a game when it has no card drops remaining"
+          >
+            <Power size={14} />
+            <span>Auto-stop card drops</span>
+            <strong>{autoStopCardDrops ? 'On' : 'Off'}</strong>
+          </button>
           
           {sessions.length > 0 && (
             <button className="stop-all-btn" onClick={handleStopAll}>
@@ -78,13 +90,11 @@ export function SessionRail({ app }) {
                   <div className="task-title" title={session.gameName}>{session.gameName}</div>
                   <div className="task-meta">
                     <span className="task-sub">
-                      {isQueueActive && queueCurrentAppId === session.appId
-                        ? formatDropsLeft(queueCurrentDropsRemaining)
-                        : bulkQueueAppIdSet.has(session.appId)
-                          ? formatDropsLeft(bulkQueueDropCounts[session.appId])
-                          : Number.isSafeInteger(cardDropCountsByAppId.get(session.appId))
-                            ? formatDropsLeft(cardDropCountsByAppId.get(session.appId))
-                            : 'Idling now'}
+                      {bulkQueueAppIdSet.has(session.appId)
+                        ? formatDropsLeft(bulkQueueDropCounts[session.appId])
+                        : Number.isSafeInteger(cardDropCountsByAppId.get(session.appId))
+                          ? formatDropsLeft(cardDropCountsByAppId.get(session.appId))
+                          : 'Idling now'}
                     </span>
                     <span className="task-elapsed">{formatTimer(session.elapsedSeconds || 0)}</span>
                   </div>
@@ -105,45 +115,36 @@ export function SessionRail({ app }) {
           </div>
         </section>
 
+        {activeTab === 'cards' && (
         <section className="task-section queue-task-section" aria-labelledby="task-queue-heading">
           <div className="panel-header task-section-header">
-            <span id="task-queue-heading">Card Drop Queue</span>
+            <span id="task-queue-heading">Selected Games</span>
             <div className="task-section-controls">
               <button
                 type="button"
                 className="queue-start-btn"
-                disabled={pendingQueuedGames.length === 0 || isQueueStarting || isAnyQueueActive || sessions.length > 0}
-                title={sessions.length > 0
-                  ? 'Stop all running games before starting the queue'
-                  : isAnyQueueActive
-                    ? 'The card-drop queue is running'
-                    : 'Run queued games one at a time'}
-                onClick={() => startTaskQueue()}
+                disabled={isOverflowQueueActive
+                  ? isQueueStarting
+                  : pendingQueuedGames.length === 0 || isQueueStarting || isAnyQueueActive || sessions.length > 0}
+                title={isOverflowQueueActive
+                  ? 'Pause the remaining batches; running games will continue'
+                  : sessions.length > 0
+                    ? 'Stop all running games before starting the selected games'
+                    : isAnyQueueActive
+                      ? 'The selected games are running'
+                      : pendingQueuedGames.length > gameBatchLimit
+                        ? `Run the selected games in batches of up to ${gameBatchLimit}`
+                        : 'Run all selected games together'}
+                onClick={() => isOverflowQueueActive ? pauseOverflowQueue() : startAllQueuedGames()}
               >
-                <Play size={11} fill="currentColor" />
-                {isQueueActive
-                  ? '1 by 1 Running'
-                  : queueStartingMode === 'sequential'
-                    ? 'Starting...'
-                    : 'Start 1 by 1'}
-              </button>
-              <button
-                type="button"
-                className="queue-start-btn"
-                disabled={pendingQueuedGames.length === 0 || isQueueStarting || isAnyQueueActive || sessions.length > 0}
-                title={sessions.length > 0
-                  ? 'Stop all running games before starting the queue'
-                  : isAnyQueueActive
-                    ? 'The card-drop queue is running'
-                    : `Start up to ${MAX_CONCURRENT_CARD_GAMES} queued games together`}
-                onClick={startAllQueuedGames}
-              >
-                <Zap size={11} fill="currentColor" />
-                {isBulkQueueActive
-                  ? 'All Running'
-                  : queueStartingMode === 'all'
-                    ? 'Starting...'
-                    : 'Start All'}
+                {isQueueStarting ? <Zap size={11} fill="currentColor" /> : isOverflowQueueActive ? <Square size={11} fill="currentColor" /> : <Play size={11} fill="currentColor" />}
+                {isQueueStarting
+                  ? 'Starting...'
+                  : isOverflowQueueActive
+                    ? 'Pause Queue'
+                    : pendingQueuedGames.length > gameBatchLimit
+                      ? 'Start Queue'
+                      : 'Start Together'}
               </button>
               <span className="badge">{pendingQueuedGames.length}</span>
             </div>
@@ -170,10 +171,11 @@ export function SessionRail({ app }) {
               </div>
             ))}
             {pendingQueuedGames.length === 0 && (
-              <div className="task-empty-state">No card-drop games queued</div>
+              <div className="task-empty-state">No card-drop games selected</div>
             )}
           </div>
         </section>
+        )}
         
       </aside>
   );

@@ -88,6 +88,58 @@
   font-variant-numeric: tabular-nums;
 }
 
+.auto-stop-toggle {
+  display: grid;
+  width: 100%;
+  min-height: 36px;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  margin-top: 15px;
+  padding: 0 9px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.18);
+  color: var(--text-muted);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.auto-stop-toggle svg {
+  color: var(--text-dim);
+}
+
+.auto-stop-toggle span {
+  overflow: hidden;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auto-stop-toggle strong {
+  color: var(--text-dim);
+  font-size: 0.67rem;
+  text-transform: uppercase;
+}
+
+.auto-stop-toggle:hover {
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.auto-stop-toggle.enabled {
+  border-color: rgba(7, 143, 242, 0.42);
+  background: var(--accent-soft);
+  color: var(--text-main);
+}
+
+.auto-stop-toggle.enabled svg,
+.auto-stop-toggle.enabled strong {
+  color: var(--accent);
+}
+
 .stop-all-btn {
   display: inline-flex;
   width: 100%;
@@ -143,7 +195,7 @@
   display: grid;
   width: 100%;
   min-width: 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 6px;
 }
