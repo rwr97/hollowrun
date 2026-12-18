@@ -8,11 +8,7 @@ All notable user-facing changes to HollowRun are documented here.
 
 ### Fixed
 
-- Running-game card-drop checks now use the existing idle worker instead of spawning a competing Steam worker for the same AppID.
-- Full card-drop scans stay on their cached result while games are idling, preventing queue refreshes from competing with idle and friend-invite Steam IPC.
-- Active card-drop queue batches continue updating per-game counts through their live workers, so auto-stop and overflow batches still advance normally.
-- Non-running card-drop helpers use their own worker directories, so they cannot touch a live idle worker's files during shutdown or restart.
-- Auto-accept watcher restart timers re-check active sessions before launching another Steam worker.
+- Stops the queue from launching extra Steam workers
 
 ## 2.2.4 - 2026-12-18
 
