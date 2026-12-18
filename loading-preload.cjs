@@ -6,6 +6,7 @@ const testReportsAvailable = process.argv.includes('--hollowrun-test-reports=1')
 const hollowrunApi = {
   crashReportingActive,
   testReportsAvailable,
+  setBusyCursorSuppressed: enabled => ipcRenderer.send('window:set-suppress-busy-cursor', enabled === true),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setAutomaticCrashReports: enabled => ipcRenderer.invoke('settings:set-crash-reports', enabled),
   setAutomaticUpdates: enabled => ipcRenderer.invoke('settings:set-automatic-updates', enabled),

@@ -59,6 +59,10 @@ export function getIdleWorkerDirectory(userDataDirectory, appId) {
   return getWorkerDirectory(userDataDirectory, `app_${appId}`);
 }
 
+export function getCardDropWorkerDirectory(userDataDirectory, appId) {
+  return getWorkerDirectory(userDataDirectory, `card_drop_${appId}`);
+}
+
 export function getAchievementWorkerDirectory(userDataDirectory, appId) {
   return getWorkerDirectory(userDataDirectory, `achievement_${appId}`);
 }

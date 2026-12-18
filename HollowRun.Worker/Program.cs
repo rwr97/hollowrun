@@ -17,6 +17,7 @@ namespace HollowRun.Worker
     {
         private const int GhostHeartbeatTimeoutSeconds = 20;
         private static uint activeIdleAppId;
+        private static int cardDropCheckInFlight;
 
         [DllImport("kernel32.dll")]
         private static extern IntPtr GetConsoleWindow();

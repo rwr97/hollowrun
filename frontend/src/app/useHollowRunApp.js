@@ -1013,6 +1013,7 @@ export function useHollowRunApp() {
   const bulkQueueAppIdSet = useMemo(() => new Set(bulkQueueAppIds), [bulkQueueAppIds]);
 
   useEffect(() => {
+    if (!autoStopCardDrops) return undefined;
     const appIds = manuallyRunningAppIdsKey
       .split(',')
       .map(Number)
@@ -1117,6 +1118,47 @@ export function useHollowRunApp() {
       return changed ? next : previous;
     });
   }, [bulkQueueAppIds, cardDrops.games, cardDrops.incomplete, cardDrops.status, isBulkQueueActive]);
+
+  useEffect(() => {
+    if (!isBulkQueueActive) return undefined;
+
+    let cancelled = false;
+    let refreshInFlight = false;
+    const refreshQueuedGames = async () => {
+      if (refreshInFlight) return;
+      refreshInFlight = true;
+      let nextIndex = 0;
+
+      try {
+        await Promise.all(Array.from(
+          { length: Math.min(RUNNING_CARD_DROP_CHECK_CONCURRENCY, bulkQueueAppIds.length) },
+          async () => {
+            while (!cancelled && nextIndex < bulkQueueAppIds.length) {
+              const appId = bulkQueueAppIds[nextIndex];
+              nextIndex += 1;
+              const dropsRemaining = await refreshCardDropGame(appId);
+              if (!cancelled && Number.isSafeInteger(dropsRemaining)) {
+                setBulkQueueDropCounts(previous => (
+                  previous[appId] === dropsRemaining
+                    ? previous
+                    : { ...previous, [appId]: dropsRemaining }
+                ));
+              }
+            }
+          }
+        ));
+      } finally {
+        refreshInFlight = false;
+      }
+    };
+
+    refreshQueuedGames();
+    const interval = setInterval(refreshQueuedGames, BULK_QUEUE_CARD_DROP_REFRESH_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [bulkQueueAppIds, isBulkQueueActive, refreshCardDropGame]);
 
   useEffect(() => {
     if (!autoStopCardDrops || !isBulkQueueActive || isQueueStarting) return;

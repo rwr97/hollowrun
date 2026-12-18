@@ -46,7 +46,8 @@ function ensureFriendInviteState() {
       killTimer: null,
       restartTimer: null,
       stdoutBuffer: '',
-      startedAt: null
+      startedAt: null,
+      restartDeferred: false
     };
   }
   const state = runtime.friendInviteAutoAccept;
@@ -58,6 +59,7 @@ function ensureFriendInviteState() {
   if (!Object.prototype.hasOwnProperty.call(state, 'restartTimer')) state.restartTimer = null;
   if (typeof state.stdoutBuffer !== 'string') state.stdoutBuffer = '';
   if (!Object.prototype.hasOwnProperty.call(state, 'startedAt')) state.startedAt = null;
+  if (typeof state.restartDeferred !== 'boolean') state.restartDeferred = false;
   return state;
 }
 
@@ -184,9 +186,18 @@ function requestFriendInviteWatcherStop(state) {
 
 function scheduleFriendInviteWatcherRestart(state) {
   if (!state.loopArmed || state.restartTimer) return;
+  if (runtime.activeSessions.size > 0) {
+    state.restartDeferred = true;
+    return;
+  }
+  state.restartDeferred = false;
   state.restartTimer = setTimeout(() => {
     state.restartTimer = null;
     if (!state.loopArmed) return;
+    if (runtime.activeSessions.size > 0) {
+      state.restartDeferred = true;
+      return;
+    }
     startFriendInviteWatcher(state.steamId, { restart: true });
   }, FRIEND_INVITE_WATCHER_RESTART_MS);
   if (typeof state.restartTimer.unref === 'function') state.restartTimer.unref();
@@ -214,6 +225,12 @@ function startFriendInviteWatcher(expectedSteamId, { restart = false } = {}) {
     state.steamId = steamId;
     requestFriendInviteWatcherStop(state);
     scheduleFriendInviteWatcherRestart(state);
+    return true;
+  }
+
+  if (runtime.activeSessions.size > 0) {
+    state.steamId = steamId;
+    state.restartDeferred = true;
     return true;
   }
 
@@ -259,6 +276,7 @@ function startFriendInviteWatcher(expectedSteamId, { restart = false } = {}) {
   state.stopRequested = false;
   state.stdoutBuffer = '';
   state.startedAt = Date.now();
+  state.restartDeferred = false;
   state.lastError = restart ? state.lastError : null;
   if (state.killTimer) {
     clearTimeout(state.killTimer);
@@ -347,10 +365,18 @@ export function syncFriendInviteAutoAccept() {
   }
 
   if (state.process && state.process.exitCode === null && !state.stopRequested) {
-    if (friendInviteWatcherIsStale(state)) {
+    // A Steam idle worker can temporarily hold the same client IPC while the
+    // watcher is completing a pass. Do not recycle the watcher during idling;
+    // repeated restarts are what make Windows show a persistent wait cursor.
+    if (runtime.activeSessions.size === 0 && friendInviteWatcherIsStale(state)) {
       requestFriendInviteWatcherStop(state);
       scheduleFriendInviteWatcherRestart(state);
     }
+    return true;
+  }
+
+  if (runtime.activeSessions.size > 0) {
+    state.restartDeferred = true;
     return true;
   }
 
@@ -368,6 +394,7 @@ export function stopFriendInviteAutoAccept() {
     clearTimeout(state.restartTimer);
     state.restartTimer = null;
   }
+  state.restartDeferred = false;
   requestFriendInviteWatcherStop(state);
 }
 

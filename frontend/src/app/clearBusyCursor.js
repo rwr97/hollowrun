@@ -23,6 +23,9 @@ export function clearBusyCursor() {
  */
 export function setAppReadyCursorMode(enabled) {
   try {
+    if (typeof window !== 'undefined') {
+      window.hollowrun?.setBusyCursorSuppressed?.(enabled === true);
+    }
     document.documentElement.classList.toggle(SUPPRESS_BUSY_CURSOR_CLASS, enabled === true);
     if (enabled === true) {
       document.documentElement.style.cursor = 'default';

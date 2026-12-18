@@ -4,6 +4,29 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+## 2.2.5 - 2026-12-18
+
+### Fixed
+
+- Running-game card-drop checks now use the existing idle worker instead of spawning a competing Steam worker for the same AppID.
+- Full card-drop scans stay on their cached result while games are idling, preventing queue refreshes from competing with idle and friend-invite Steam IPC.
+- Active card-drop queue batches continue updating per-game counts through their live workers, so auto-stop and overflow batches still advance normally.
+- Non-running card-drop helpers use their own worker directories, so they cannot touch a live idle worker's files during shutdown or restart.
+- Auto-accept watcher restart timers re-check active sessions before launching another Steam worker.
+
+## 2.2.4 - 2026-12-18
+
+### Fixed
+
+- Prevented manual card-drop polling from starting helper workers when Auto-stop is disabled.
+- Auto-accept no longer recycles its watcher while idle sessions are active, avoiding overlapping Steam client work and persistent Windows wait cursors.
+
+## 2.2.3 - 2026-12-18
+
+### Fixed
+
+- Prevented background idle and friend-invite work from leaving the Electron window on a wait/progress cursor after startup.
+
 ## 2.2.2 - 2026-12-17
 
 ### Added

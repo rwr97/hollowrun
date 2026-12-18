@@ -15,26 +15,23 @@ namespace HollowRun.Worker
     {
         private static void CheckCardDrops(string? expectedSteamId, uint appId)
         {
+            WriteJson(RunCardDropCheck(expectedSteamId, appId));
+        }
+
+        private static Dictionary<string, object?> RunCardDropCheck(string? expectedSteamId, uint appId)
+        {
             try
             {
                 if (!IsValidSteamId(expectedSteamId) || !SteamAppIds.IsGame(appId))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new {
-                        success = false,
-                        reason = "unavailable"
-                    }));
-                    return;
+                    return Failure("unavailable");
                 }
                 string steamId = expectedSteamId!;
 
                 HttpClient? authenticatedClient = CreateAuthenticatedCommunityClient(steamId, out string failureReason);
                 if (authenticatedClient is null)
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new {
-                        success = false,
-                        reason = failureReason
-                    }));
-                    return;
+                    return Failure(failureReason);
                 }
                 using HttpClient client = authenticatedClient;
 
@@ -42,37 +39,26 @@ namespace HollowRun.Worker
                 string html = GetBadgePage(client, gameCardUrl, out Uri? pageUri);
                 if (!IsExpectedGameCardPage(pageUri, steamId, appId))
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new {
-                        success = false,
-                        reason = "client-auth-failed"
-                    }));
-                    return;
+                    return Failure("client-auth-failed");
                 }
 
                 int? dropsRemaining = SteamCommunityCardDrops.ParseGameCardPage(html);
                 if (dropsRemaining is null)
                 {
-                    Console.WriteLine(JsonSerializer.Serialize(new {
-                        success = false,
-                        reason = "unavailable"
-                    }));
-                    return;
+                    return Failure("unavailable");
                 }
 
-                Console.WriteLine(JsonSerializer.Serialize(new {
-                    success = true,
-                    steamId,
-                    appId,
-                    dropsRemaining
-                }));
+                return new Dictionary<string, object?> {
+                    ["success"] = true,
+                    ["steamId"] = steamId,
+                    ["appId"] = appId,
+                    ["dropsRemaining"] = dropsRemaining.Value
+                };
             }
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"Card-drop check failed ({ex.GetType().Name}): {ex.Message}");
-                Console.WriteLine(JsonSerializer.Serialize(new {
-                    success = false,
-                    reason = "unavailable"
-                }));
+                return Failure("unavailable");
             }
         }
 

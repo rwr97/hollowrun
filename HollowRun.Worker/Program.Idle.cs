@@ -64,6 +64,45 @@ namespace HollowRun.Worker
                     return;
                 }
 
+                // Card-drop checks for a running game stay inside its existing worker.
+                // Spawning another worker for the same AppID competes for Steam IPC with
+                // this process (and with the friend-invite watcher) on Windows.
+                if (op == "card-drop-count")
+                {
+                    string requestedAppId = ReadJsonString(root, "appId");
+                    if (!uint.TryParse(requestedAppId, out uint cardDropAppId)
+                        || cardDropAppId != activeIdleAppId)
+                    {
+                        WriteIdleHelper(requestId, Failure("invalid-request"));
+                        return;
+                    }
+
+                    if (Interlocked.Exchange(ref cardDropCheckInFlight, 1) != 0)
+                    {
+                        WriteIdleHelper(requestId, Failure("unavailable"));
+                        return;
+                    }
+
+                    // The authenticated Steam web-token request can wait on the network.
+                    // Keep it off the callback loop so idling continues while the count loads.
+                    _ = Task.Run(() =>
+                    {
+                        try
+                        {
+                            WriteIdleHelper(requestId, RunCardDropCheck(steamId, cardDropAppId));
+                        }
+                        catch
+                        {
+                            try { WriteIdleHelper(requestId, Failure("unavailable")); } catch { }
+                        }
+                        finally
+                        {
+                            Volatile.Write(ref cardDropCheckInFlight, 0);
+                        }
+                    });
+                    return;
+                }
+
                 Dictionary<string, object?> result = op switch
                 {
                     "achievement-summary" => BuildAchievementSummary(steamId, activeIdleAppId),

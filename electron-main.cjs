@@ -65,6 +65,7 @@ let mainWindow;
 let serverProcess;
 let windowStateSaveTimer;
 let backendReady = false;
+let suppressBusyCursor = false;
 let dotnetRuntimeRequired = false;
 let backendExitCode = null;
 let backendStderr = '';
@@ -144,6 +145,10 @@ function getPublicSettings() {
 }
 
 ipcMain.handle('settings:get', () => getPublicSettings());
+ipcMain.on('window:set-suppress-busy-cursor', (event, enabled) => {
+  if (event.sender !== mainWindow?.webContents || typeof enabled !== 'boolean') return;
+  suppressBusyCursor = enabled;
+});
 
 ipcMain.handle('app:open-repository', () => shell.openExternal(GITHUB_REPOSITORY_URL));
 ipcMain.handle('app:open-home-page', () => shell.openExternal(HOME_PAGE_URL));
@@ -1285,6 +1290,11 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (!isAllowedNavigation(url)) event.preventDefault();
+  });
+  mainWindow.webContents.on('cursor-changed', (event, type) => {
+    if (suppressBusyCursor && (type === 'wait' || type === 'progress')) {
+      event.preventDefault();
+    }
   });
   mainWindow.webContents.on('did-finish-load', publishStartupProgress);
   mainWindow.webContents.on('render-process-gone', (_event, details) => {

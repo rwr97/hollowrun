@@ -3,7 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { getAchievementWorkerDirectory, getIdleWorkerDirectory, prepareWorkerExecutablePath } from './worker-path.js';
+import {
+  getAchievementWorkerDirectory,
+  getCardDropWorkerDirectory,
+  getIdleWorkerDirectory,
+  prepareWorkerExecutablePath
+} from './worker-path.js';
 
 test('prepares an app-specific worker copy without changing the packaged worker', t => {
   const temporaryDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'hollowrun-worker-path-'));
@@ -42,6 +47,14 @@ test('keeps achievement helpers out of the live idle worker directory', () => {
   );
   assert.notEqual(
     getAchievementWorkerDirectory(userDataDirectory, 10),
+    getIdleWorkerDirectory(userDataDirectory, 10)
+  );
+  assert.equal(
+    getCardDropWorkerDirectory(userDataDirectory, 10),
+    path.join(userDataDirectory, 'workers', 'card_drop_10')
+  );
+  assert.notEqual(
+    getCardDropWorkerDirectory(userDataDirectory, 10),
     getIdleWorkerDirectory(userDataDirectory, 10)
   );
 });

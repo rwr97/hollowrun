@@ -7,6 +7,7 @@ import { parseCardDropCountWorkerOutput, parseCardDropWorkerOutput } from './car
 import { createIdleWorkerEnvironment, createSteamHelperEnvironment } from './worker-environment.js';
 import {
   findWorkerExecutablePath,
+  getCardDropWorkerDirectory,
   getAchievementWorkerDirectory,
   getIdleWorkerDirectory,
   getWorkerDirectory,
@@ -109,10 +110,29 @@ export function requestCardDropsFromWorker(expectedSteamId, onProgress = () => {
   });
 }
 
-export function requestCardDropCountFromWorker(expectedSteamId, appId) {
+export async function requestCardDropCountFromWorker(expectedSteamId, appId) {
+  const activeSession = runtime.activeSessions.get(appId);
+  if (activeSession) {
+    if (activeSession.status !== 'IDLING'
+      || String(activeSession.steamId || '') !== String(expectedSteamId || '')) {
+      return { success: false, reason: 'unavailable' };
+    }
+
+    const helperResult = await requestIdleHelper(appId, {
+      op: 'card-drop-count',
+      steamId: expectedSteamId,
+      appId: String(appId)
+    }, 30000);
+    return parseCardDropCountWorkerOutput(
+      helperResult ? `${JSON.stringify(helperResult)}\n` : '',
+      expectedSteamId,
+      appId
+    ) || { success: false, reason: 'unavailable' };
+  }
+
   return new Promise(resolve => {
     const workerExe = getPreparedWorkerExecutablePath(
-      getIdleWorkerDirectory(USER_DATA_DIRECTORY, appId),
+      getCardDropWorkerDirectory(USER_DATA_DIRECTORY, appId),
       appId
     );
     if (!workerExe) return resolve({ success: false, reason: 'unavailable' });
@@ -404,6 +424,14 @@ export async function getCardDropsForActiveAccount(steamId, force = false, onPro
   if (existingRequest) {
     if (typeof onProgress === 'function') existingRequest.listeners.add(onProgress);
     return existingRequest.promise;
+  }
+
+  // A full badge scan starts another Steam client process. Keep the cached
+  // result while idle workers are active so queue refreshes do not compete
+  // with the live workers (or the friend-invite watcher) for Steam IPC.
+  if (runtime.activeSessions.size > 0) {
+    if (cached?.result?.success) return cached.result;
+    return { success: false, reason: 'deferred' };
   }
 
   const listeners = new Set();
