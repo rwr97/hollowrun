@@ -33,7 +33,7 @@ HollowRun is a Windows desktop application for managing local Steam idling sessi
 
 - Windows 10 or Windows 11.
 - Steam desktop client running with an account signed in before HollowRun starts.
-- Node.js 22.12 or newer to build from source.
+- Node.js 22.22.2+ (22.x), 24.15.0+ (24.x), or 26.0.0+ to build from source.
 - .NET 10 SDK to build the worker and splash projects.
 - .NET 10 Desktop Runtime to run the packaged worker and splash helper.
 

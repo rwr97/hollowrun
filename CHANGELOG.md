@@ -4,6 +4,16 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+## 2.2.6 - 2026-12-24
+
+### Changed
+
+- Raised the minimum Node.js version for source builds to 22.22.2 on Node 22, 24.15.0 on Node 24, or 26.0.0 and newer.
+
+### Fixed
+
+- Updated root, backend, and frontend npm dependencies to address reported security advisories.
+
 ## 2.2.5 - 2026-12-18
 
 ### Fixed
