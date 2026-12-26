@@ -87,7 +87,7 @@
   right: 138px;
   left: 0;
   height: var(--titlebar-height);
-  background: #030405;
+  background: var(--bg-titlebar);
   -webkit-app-region: drag;
   user-select: none;
 }

@@ -6,7 +6,7 @@
   padding: 24px 20px 20px;
   overflow-x: hidden;
   overflow-y: auto;
-  background: rgba(2, 4, 6, 0.32);
+  background: var(--bg-content);
   scrollbar-gutter: stable;
 }
 
@@ -38,7 +38,7 @@
 }
 
 .page-subtitle .highlight {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .header-clock {
@@ -53,5 +53,5 @@
 }
 
 .header-clock svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }

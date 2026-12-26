@@ -12,9 +12,9 @@
   align-items: center;
   gap: 7px;
   padding: 0 10px;
-  border: 1px solid rgba(113, 200, 255, 0.3);
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
   border-radius: 999px;
-  background: linear-gradient(135deg, rgba(10, 20, 28, 0.96), rgba(4, 7, 10, 0.96));
+  background: var(--bg-titlebar-button);
   color: var(--text-subtle);
   cursor: pointer;
   font-size: 0.7rem;
@@ -27,13 +27,13 @@
 
 .feedback-titlebar-button svg {
   flex: 0 0 auto;
-  color: #71c8ff;
+  color: var(--accent-text);
 }
 
 .feedback-titlebar-button:hover,
 .feedback-titlebar-button[aria-expanded="true"] {
-  border-color: rgba(113, 200, 255, 0.62);
-  background: rgba(7, 143, 242, 0.16);
+  border-color: rgba(var(--accent-rgb), 0.62);
+  background: rgba(var(--accent-rgb), 0.16);
   color: var(--text-main);
 }
 
@@ -43,9 +43,9 @@
   max-height: calc(100vh - 40px);
   padding: 15px;
   overflow: auto;
-  border: 1px solid rgba(7, 143, 242, 0.42);
+  border: 1px solid rgba(var(--accent-rgb), 0.42);
   border-radius: 9px;
-  background: linear-gradient(145deg, rgba(15, 20, 26, 0.995), rgba(5, 8, 12, 0.995));
+  background: var(--bg-popup);
   box-shadow: 0 16px 36px rgba(0, 0, 0, 0.62), inset 0 1px rgba(255, 255, 255, 0.035);
   color: var(--text-main);
 }
@@ -75,10 +75,10 @@
   height: 31px;
   flex: 0 0 31px;
   place-items: center;
-  border: 1px solid rgba(7, 143, 242, 0.34);
+  border: 1px solid rgba(var(--accent-rgb), 0.34);
   border-radius: 7px;
-  background: rgba(7, 143, 242, 0.1);
-  color: #71c8ff;
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent-text);
 }
 
 .feedback-popover-heading > div:nth-child(2) {
@@ -149,19 +149,19 @@
 }
 
 .feedback-type-option:hover {
-  border-color: rgba(7, 143, 242, 0.5);
-  background: rgba(7, 143, 242, 0.08);
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.08);
   color: var(--text-main);
 }
 
 .feedback-type-option.selected {
-  border-color: rgba(7, 143, 242, 0.64);
-  background: rgba(7, 143, 242, 0.13);
-  color: #c9eaff;
+  border-color: rgba(var(--accent-rgb), 0.64);
+  background: rgba(var(--accent-rgb), 0.13);
+  color: var(--accent-text);
 }
 
 .feedback-type-option.selected svg {
-  color: #71c8ff;
+  color: var(--accent-text);
 }
 
 .feedback-form label {
@@ -182,7 +182,7 @@
   border: 1px solid var(--border-strong);
   border-radius: 5px;
   outline: none;
-  background: rgba(0, 0, 0, 0.34);
+  background: var(--bg-input);
   color: var(--text-main);
   font-size: 0.73rem;
   transition: border-color 140ms ease, box-shadow 140ms ease;
@@ -190,8 +190,8 @@
 
 .feedback-form input:focus,
 .feedback-form textarea:focus {
-  border-color: rgba(7, 143, 242, 0.7);
-  box-shadow: 0 0 0 2px rgba(7, 143, 242, 0.1);
+  border-color: rgba(var(--accent-rgb), 0.7);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.1);
 }
 
 .feedback-form input::placeholder,
@@ -248,18 +248,18 @@
   align-items: center;
   gap: 4px;
   padding: 4px 7px;
-  border: 1px solid rgba(7, 143, 242, 0.38);
+  border: 1px solid rgba(var(--accent-rgb), 0.38);
   border-radius: 5px;
-  background: rgba(7, 143, 242, 0.08);
-  color: #b7e3ff;
+  background: rgba(var(--accent-rgb), 0.08);
+  color: var(--accent-text);
   cursor: pointer;
   font-size: 0.6rem;
   font-weight: 650;
 }
 
 .feedback-attachment-add:hover:not(:disabled) {
-  border-color: rgba(7, 143, 242, 0.7);
-  background: rgba(7, 143, 242, 0.16);
+  border-color: rgba(var(--accent-rgb), 0.7);
+  background: rgba(var(--accent-rgb), 0.16);
 }
 
 .feedback-attachment-add:disabled {
@@ -290,7 +290,7 @@
   padding: 2px 3px 2px 5px;
   border: 1px solid var(--border-color);
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--bg-raised);
 }
 
 .feedback-attachment-file {
@@ -303,7 +303,7 @@
 
 .feedback-attachment-file svg {
   flex: 0 0 auto;
-  color: #71c8ff;
+  color: var(--accent-text);
 }
 
 .feedback-attachment-file span {
@@ -360,11 +360,11 @@
 }
 
 .feedback-status.success {
-  color: #8fe1a5;
+  color: var(--text-success);
 }
 
 .feedback-status.error {
-  color: #ff9ca8;
+  color: var(--text-error);
 }
 
 .feedback-submit-button {
@@ -375,10 +375,10 @@
   justify-content: center;
   gap: 7px;
   margin-top: 12px;
-  border: 1px solid rgba(7, 143, 242, 0.66);
+  border: 1px solid rgba(var(--accent-rgb), 0.66);
   border-radius: 5px;
-  background: linear-gradient(180deg, #129cff 0%, #087fe8 100%);
-  color: #fff;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent), white 15%) 0%, color-mix(in srgb, var(--accent), black 5%) 100%);
+  color: var(--accent-contrast);
   cursor: pointer;
   font-size: 0.72rem;
   font-weight: 700;

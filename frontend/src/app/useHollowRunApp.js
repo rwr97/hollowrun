@@ -1,10 +1,40 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import {
   getDisplayGameName, getLastPlayedTime, getPaginationItems, hasPlaceholderGameName, isUsableGameAppId, normalizeCardDropGames
 } from '../app-utils.js';
 import { GAMES_PER_PAGE, MAX_RECENT_GAMES, METADATA_CHUNK_SIZE, NEIGHBOUR_PREFETCH_DELAY_MS, LIBRARY_REFRESH_INTERVAL_MS, CARD_DROP_REFRESH_INTERVAL_MS, QUEUE_CARD_DROP_REFRESH_INTERVAL_MS, BULK_QUEUE_CARD_DROP_REFRESH_INTERVAL_MS, RUNNING_CARD_DROP_CHECK_CONCURRENCY, MAX_CONCURRENT_CARD_GAMES, TASK_QUEUE_STORAGE_PREFIX, FAVORITE_GAMES_STORAGE_PREFIX } from './constants.js';
 import { requestJson, streamCardDrops, readStoredTaskQueue, readFavoriteGames } from './api.js';
 import { clearBusyCursor, setAppReadyCursorMode } from './clearBusyCursor.js';
+
+const DEFAULT_THEME_COLOR = '#078ff2';
+const THEME_COLOR_STORAGE_KEY = 'hollowrun.theme-color.v1';
+const LIGHT_MODE_STORAGE_KEY = 'hollowrun.light-mode.v1';
+const PROFILE_DECORATIONS_STORAGE_KEY = 'hollowrun.show-profile-decorations.v1';
+
+function readThemeColor() {
+  try {
+    const storedColor = localStorage.getItem(THEME_COLOR_STORAGE_KEY);
+    return /^#[0-9a-f]{6}$/i.test(storedColor || '') ? storedColor.toLowerCase() : DEFAULT_THEME_COLOR;
+  } catch {
+    return DEFAULT_THEME_COLOR;
+  }
+}
+
+function readLightMode() {
+  try {
+    return localStorage.getItem(LIGHT_MODE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function readShowProfileDecorations() {
+  try {
+    return localStorage.getItem(PROFILE_DECORATIONS_STORAGE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
 
 export function useHollowRunApp() {
   const [status, setStatus] = useState(null);
@@ -34,6 +64,9 @@ export function useHollowRunApp() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [appSettings, setAppSettings] = useState(null);
+  const [themeColor, setThemeColor] = useState(readThemeColor);
+  const [isLightMode, setIsLightMode] = useState(readLightMode);
+  const [showProfileDecorations, setShowProfileDecorations] = useState(readShowProfileDecorations);
   const [settingsPendingAction, setSettingsPendingAction] = useState(null);
   const [settingsFeedback, setSettingsFeedback] = useState(null);
   const [profilePreferences, setProfilePreferences] = useState(null);
@@ -72,6 +105,83 @@ export function useHollowRunApp() {
   const profileMenuRef = useRef(null);
   const isBulkQueueActive = bulkQueueAppIds.length > 0;
   const isAnyQueueActive = isBulkQueueActive;
+
+  useLayoutEffect(() => {
+    const channels = [
+      parseInt(themeColor.slice(1, 3), 16),
+      parseInt(themeColor.slice(3, 5), 16),
+      parseInt(themeColor.slice(5, 7), 16)
+    ];
+    const linearChannels = channels.map(channel => {
+      const normalized = channel / 255;
+      return normalized <= 0.04045
+        ? normalized / 12.92
+        : ((normalized + 0.055) / 1.055) ** 2.4;
+    });
+    const luminance = linearChannels[0] * 0.2126
+      + linearChannels[1] * 0.7152
+      + linearChannels[2] * 0.0722;
+
+    document.documentElement.style.setProperty('--accent', themeColor);
+    document.documentElement.style.setProperty('--accent-rgb', channels.join(', '));
+    document.documentElement.style.setProperty('--accent-contrast', luminance > 0.179 ? '#111111' : '#ffffff');
+  }, [themeColor]);
+
+  useLayoutEffect(() => {
+    if (isLightMode) {
+      document.documentElement.dataset.theme = 'light';
+    } else {
+      delete document.documentElement.dataset.theme;
+    }
+    window.hollowrun?.setLightMode?.(isLightMode).catch(error => {
+      setSettingsFeedback({
+        type: 'error',
+        text: `Appearance changed, but the window controls could not be updated: ${error.message}`
+      });
+    });
+  }, [isLightMode]);
+
+  const handleThemeColorChange = color => {
+    setThemeColor(color);
+    setSettingsFeedback(null);
+    try {
+      localStorage.setItem(THEME_COLOR_STORAGE_KEY, color);
+    } catch (error) {
+      setSettingsFeedback({
+        type: 'error',
+        text: `Theme color changed for this session, but could not be saved: ${error.message}`
+      });
+    }
+  };
+
+  const handleLightModeChange = enabled => {
+    setIsLightMode(enabled);
+    setSettingsFeedback(null);
+    try {
+      localStorage.setItem(LIGHT_MODE_STORAGE_KEY, String(enabled));
+    } catch (error) {
+      setSettingsFeedback({
+        type: 'error',
+        text: `Appearance changed for this session, but could not be saved: ${error.message}`
+      });
+    }
+  };
+
+  const handleProfileDecorationsChange = enabled => {
+    setShowProfileDecorations(enabled);
+    setSettingsFeedback(null);
+    try {
+      localStorage.setItem(PROFILE_DECORATIONS_STORAGE_KEY, String(enabled));
+    } catch (error) {
+      setSettingsFeedback({
+        type: 'error',
+        text: `Profile appearance changed for this session, but could not be saved: ${error.message}`
+      });
+    }
+  };
+
+  const handleResetThemeColor = () => handleThemeColorChange(DEFAULT_THEME_COLOR);
+
   const manuallyRunningAppIdsKey = useMemo(() => {
     const queueManagedAppIds = new Set(bulkQueueAppIds);
 
@@ -1385,13 +1495,16 @@ export function useHollowRunApp() {
   const isCardScanRunning = activeTab === 'cards' && cardDrops.status === 'loading';
 
   const isElectron = navigator.userAgent.includes('Electron');
-  const profileWallpaperStyle = status?.activeUser?.profileWallpaperUrl
+  const profileWallpaperStyle = showProfileDecorations && status?.activeUser?.profileWallpaperUrl
     ? { '--profile-wallpaper-image': `url("${status.activeUser.profileWallpaperUrl}")` }
     : undefined;
-  const profileWallpaperVideoUrl = status?.activeUser?.profileWallpaperVideoUrl || null;
+  const profileWallpaperVideoUrl = showProfileDecorations
+    ? status?.activeUser?.profileWallpaperVideoUrl || null
+    : null;
   const profileWallpaperVideoType = status?.activeUser?.profileWallpaperVideoType || 'video/webm';
-  const miniProfileBackgroundVideoUrl =
-    status?.activeUser?.miniProfileBackgroundVideoUrl || null;
+  const miniProfileBackgroundVideoUrl = showProfileDecorations
+    ? status?.activeUser?.miniProfileBackgroundVideoUrl || null
+    : null;
   const miniProfileBackgroundVideoType =
     status?.activeUser?.miniProfileBackgroundVideoType || 'video/webm';
   const presenceByteLength = new TextEncoder().encode(presenceDraft).length;
@@ -1423,6 +1536,9 @@ export function useHollowRunApp() {
     errorMessage,
     setErrorMessage,
     appSettings,
+    themeColor,
+    isLightMode,
+    showProfileDecorations,
     settingsPendingAction,
     settingsFeedback,
     profilePreferences,
@@ -1453,6 +1569,10 @@ export function useHollowRunApp() {
     isBulkQueueActive,
     isAnyQueueActive,
     handleToggleAutomaticUpdates,
+    handleThemeColorChange,
+    handleResetThemeColor,
+    handleLightModeChange,
+    handleProfileDecorationsChange,
     handleToggleCrashReports,
     handleRestartApp,
     handleClearCache,

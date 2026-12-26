@@ -1,7 +1,15 @@
-import { Bug, Database, Download, ExternalLink, RotateCw, Send, ShieldCheck } from 'lucide-react';
+import { Bug, Database, Download, ExternalLink, Palette, RotateCcw, RotateCw, Send, ShieldCheck } from 'lucide-react';
 
 export default function SettingsView({
   settings,
+  themeColor,
+  isDefaultThemeColor,
+  onThemeColorChange,
+  isLightMode,
+  onLightModeChange,
+  showProfileDecorations,
+  onProfileDecorationsChange,
+  onResetThemeColor,
   pendingAction,
   feedback,
   onToggleAutomaticUpdates,
@@ -33,6 +41,75 @@ export default function SettingsView({
 
   return (
     <section className="settings-page" aria-label="HollowRun settings">
+      <div className="settings-card">
+        <div className="settings-card-heading">
+          <span className="settings-card-icon"><Palette size={20} /></span>
+          <div>
+            <h2>Appearance</h2>
+            <p>Choose light or dark mode and customize your accent color.</p>
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-copy">
+            <label htmlFor="light-mode">Light mode</label>
+            <p>Switch between light and dark appearance. Dark mode is the default.</p>
+          </div>
+          <button
+            type="button"
+            id="light-mode"
+            className={`settings-toggle ${isLightMode ? 'enabled' : ''}`}
+            role="switch"
+            aria-checked={isLightMode}
+            aria-label="Light mode"
+            onClick={() => onLightModeChange(!isLightMode)}
+          >
+            <span aria-hidden="true" />
+          </button>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-copy">
+            <label htmlFor="theme-color">Theme color</label>
+            <p>Choose any color or select one of the color picker’s presets.</p>
+          </div>
+          <div className="settings-color-controls">
+            <input
+              id="theme-color"
+              className="settings-color-picker"
+              type="color"
+              value={themeColor}
+              aria-label="Theme color"
+              onChange={event => onThemeColorChange(event.target.value)}
+            />
+            <button
+              type="button"
+              className="settings-color-reset"
+              disabled={isDefaultThemeColor}
+              title="Reset theme color to the default blue"
+              onClick={onResetThemeColor}
+            >
+              <RotateCcw size={13} /> Reset to default
+            </button>
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-copy">
+            <label htmlFor="steam-profile-decorations">Steam profile decorations</label>
+            <p>Show the Steam profile background, mini-profile background, and avatar frame.</p>
+          </div>
+          <button
+            type="button"
+            id="steam-profile-decorations"
+            className={`settings-toggle ${showProfileDecorations ? 'enabled' : ''}`}
+            role="switch"
+            aria-checked={showProfileDecorations}
+            aria-label="Show Steam profile decorations"
+            onClick={() => onProfileDecorationsChange(!showProfileDecorations)}
+          >
+            <span aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+
       <div className="settings-card">
         <div className="settings-card-heading">
           <span className="settings-card-icon"><Download size={20} /></span>

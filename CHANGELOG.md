@@ -4,6 +4,17 @@ All notable user-facing changes to HollowRun are documented here.
 
 ## Unreleased
 
+## 2.3.0 - 2026-12-26
+
+### Added
+
+- Added Appearance settings for light mode and a customizable accent color, including a reset to the default blue and automatic text contrast.
+- Added a setting to hide Steam profile backgrounds, mini-profile backgrounds, and avatar frames together.
+
+### Changed
+
+- Updated the app styling, HollowRun logo, and Windows title-bar controls to match light mode without changing the selected accent color.
+
 ## 2.2.6 - 2026-12-24
 
 ### Changed

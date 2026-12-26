@@ -11,15 +11,31 @@
   --bg-card: rgba(4, 6, 8, 0.78);
   --bg-card-hover: rgba(7, 10, 13, 0.84);
   --bg-input: rgba(3, 5, 7, 0.58);
+  --bg-content: rgba(2, 4, 6, 0.32);
+  --bg-settings-card: rgba(4, 6, 8, 0.82);
+  --bg-popup: linear-gradient(145deg, rgba(15, 20, 26, 0.995), rgba(5, 8, 12, 0.995));
+  --bg-profile: linear-gradient(135deg, rgba(17, 21, 26, 0.98), rgba(5, 8, 11, 0.98));
+  --bg-titlebar-button: linear-gradient(135deg, rgba(10, 20, 28, 0.96), rgba(4, 7, 10, 0.96));
+  --bg-raised: rgba(0, 0, 0, 0.22);
+  --bg-warning: linear-gradient(100deg, rgba(119, 67, 16, 0.31), rgba(72, 40, 12, 0.16));
+  --bg-warning-muted: rgba(108, 61, 15, 0.13);
+  --bg-warning-strong: #9a4b19;
+  --bg-scrollbar: #333940;
+  --bg-scrollbar-hover: #454d56;
+  --bg-titlebar: #030405;
 
   --border-color: #292e34;
   --border-strong: #3b424a;
 
   --accent: #078ff2;
-  --accent-hover: #20a2ff;
-  --accent-soft: rgba(7, 143, 242, 0.12);
-  --accent-soft-strong: rgba(7, 143, 242, 0.2);
-  --focus-ring: rgba(7, 143, 242, 0.42);
+  --accent-rgb: 7, 143, 242;
+  --accent-contrast: #fff;
+  --accent-border: var(--accent);
+  --accent-hover: color-mix(in srgb, var(--accent), white 18%);
+  --accent-text: color-mix(in srgb, var(--accent), white 62%);
+  --accent-soft: rgba(var(--accent-rgb), 0.12);
+  --accent-soft-strong: rgba(var(--accent-rgb), 0.2);
+  --focus-ring: rgba(var(--accent-rgb), 0.42);
 
   --danger: #d94b55;
   --danger-hover: #eb5a64;
@@ -30,6 +46,13 @@
   --text-subtle: #c9d0d7;
   --text-muted: #929ba5;
   --text-dim: #68727c;
+  --text-success: #8fe1a5;
+  --text-success-muted: #78d99a;
+  --text-warning: #e5c58a;
+  --text-warning-strong: #f5c876;
+  --text-warning-on-strong: #fff4df;
+  --text-error: #ff9ca8;
+  --text-error-strong: #ff8b94;
 
   --brand-glow: drop-shadow(0 0 3px rgba(255, 255, 255, 0.48))
     drop-shadow(0 0 9px rgba(255, 255, 255, 0.2));
@@ -39,6 +62,60 @@
   --left-panel-width: clamp(288px, 18vw, 320px);
   --right-panel-width: clamp(288px, 18vw, 320px);
   --titlebar-height: 28px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-app: #eef1f5;
+  --bg-sidebar: rgba(255, 255, 255, 0.92);
+  --bg-panel: rgba(255, 255, 255, 0.86);
+  --bg-panel-muted: #f3f5f8;
+  --bg-card: rgba(255, 255, 255, 0.94);
+  --bg-card-hover: #f5f7fa;
+  --bg-input: #fff;
+  --bg-content: rgba(247, 249, 252, 0.84);
+  --bg-settings-card: rgba(255, 255, 255, 0.94);
+  --bg-popup: linear-gradient(145deg, #fff, #f1f4f7);
+  --bg-profile: linear-gradient(135deg, #f8fafc, #edf1f5);
+  --bg-titlebar-button: linear-gradient(135deg, #fff, #f1f4f7);
+  --bg-raised: rgba(22, 32, 44, 0.035);
+  --bg-warning: linear-gradient(100deg, #fff5df, #fffaf0);
+  --bg-warning-muted: rgba(221, 165, 60, 0.1);
+  --bg-warning-strong: #f3e2bd;
+  --bg-scrollbar: #c6cdd5;
+  --bg-scrollbar-hover: #aab4bf;
+  --bg-titlebar: #f8fafc;
+
+  --border-color: #d8dee6;
+  --border-strong: #bac4cf;
+
+  --accent-hover: color-mix(in srgb, var(--accent), black 12%);
+  --accent-text: color-mix(in srgb, var(--accent), black 64%);
+  --accent-border: color-mix(in srgb, var(--accent), var(--border-strong) 60%);
+  --accent-soft: rgba(var(--accent-rgb), 0.1);
+  --accent-soft-strong: rgba(var(--accent-rgb), 0.16);
+  --focus-ring: rgba(var(--accent-rgb), 0.4);
+
+  --danger: #c83b46;
+  --danger-hover: #ad2e39;
+  --danger-soft: rgba(200, 59, 70, 0.1);
+  --danger-border: rgba(173, 46, 57, 0.42);
+
+  --text-main: #202833;
+  --text-subtle: #46515d;
+  --text-muted: #697582;
+  --text-dim: #818d99;
+  --text-success: #287343;
+  --text-success-muted: #287343;
+  --text-warning: #775000;
+  --text-warning-strong: #775000;
+  --text-warning-on-strong: #62420d;
+  --text-error: #b32b37;
+  --text-error-strong: #b32b37;
+
+  --brand-glow: none;
+  --brand-text-glow: none;
 }
 
 * {
@@ -97,12 +174,12 @@ button {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }
 
 ::selection {
-  background: rgba(7, 143, 242, 0.28);
+  background: rgba(var(--accent-rgb), 0.2);
   color: var(--text-main);
 }
 
@@ -118,11 +195,11 @@ select:focus-visible {
 ::-webkit-scrollbar-thumb {
   border: 2px solid transparent;
   border-radius: 999px;
-  background: #333940;
+  background: var(--bg-scrollbar);
   background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #454d56;
+  background: var(--bg-scrollbar-hover);
   background-clip: padding-box;
 }

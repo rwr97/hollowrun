@@ -28,7 +28,7 @@
 
 .panel-icon {
   flex: 0 0 auto;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .session-timer-large {
@@ -77,7 +77,7 @@
 
 .session-stat-lbl svg {
   flex: 0 0 auto;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .session-stat-val {
@@ -99,7 +99,7 @@
   padding: 0 9px;
   border: 1px solid var(--border-color);
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--bg-raised);
   color: var(--text-muted);
   cursor: pointer;
   text-align: left;
@@ -130,14 +130,14 @@
 }
 
 .auto-stop-toggle.enabled {
-  border-color: rgba(7, 143, 242, 0.42);
+  border-color: rgba(var(--accent-rgb), 0.42);
   background: var(--accent-soft);
   color: var(--text-main);
 }
 
 .auto-stop-toggle.enabled svg,
 .auto-stop-toggle.enabled strong {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .stop-all-btn {
@@ -210,7 +210,7 @@
   padding: 0 9px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.22);
+  background: var(--bg-raised);
   color: var(--text-subtle);
   cursor: pointer;
   font-size: 0.7rem;
@@ -222,11 +222,16 @@
 .queue-start-btn:hover:not(:disabled) {
   border-color: var(--accent-hover);
   background: var(--accent-hover);
+  color: var(--accent-contrast);
+}
+
+.queue-start-btn:hover:not(:disabled) svg {
+  color: inherit;
 }
 
 .queue-start-btn:disabled {
   border-color: var(--border-color);
-  background: rgba(0, 0, 0, 0.18);
+  background: var(--bg-raised);
   color: var(--text-dim);
   cursor: not-allowed;
   opacity: 1;
@@ -234,7 +239,7 @@
 
 .queue-start-btn svg,
 .queue-start-btn:disabled svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .task-list {
@@ -264,13 +269,13 @@
 }
 
 .task-item.current {
-  border-left-color: var(--accent);
+  border-left-color: var(--accent-border);
   background: var(--accent-soft);
 }
 
 .task-item.queued.next {
-  border-left-color: rgba(7, 143, 242, 0.58);
-  background: rgba(7, 143, 242, 0.055);
+  border-left-color: rgba(var(--accent-rgb), 0.58);
+  background: rgba(var(--accent-rgb), 0.055);
 }
 
 .task-icon-box {
@@ -332,7 +337,7 @@
 
 .task-item.current .task-sub,
 .task-item.queued.next .task-sub {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .task-elapsed {
@@ -365,13 +370,13 @@
 .task-item.current .task-remove-btn {
   border-color: var(--danger-border);
   background: var(--danger-soft);
-  color: #ff8b94;
+  color: var(--text-error-strong);
 }
 
 .task-remove-btn:hover:not(:disabled) {
   border-color: var(--danger-border);
   background: var(--danger-soft);
-  color: #ff8b94;
+  color: var(--text-error-strong);
 }
 
 .task-remove-btn:disabled {

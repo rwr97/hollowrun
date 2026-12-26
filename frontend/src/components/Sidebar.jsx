@@ -6,6 +6,7 @@ import { BRAND_LOGO } from '../app/constants.js';
 export function Sidebar({ app }) {
   const {
     status,
+    showProfileDecorations,
     activeTab,
     setActiveTab,
     avatarLoadFailed,
@@ -167,14 +168,16 @@ export function Sidebar({ app }) {
           <button
             type="button"
             className={`sidebar-profile ${(
-              (status?.activeUser?.miniProfileBackgroundUrl && !miniBackgroundLoadFailed)
-              || (miniProfileBackgroundVideoUrl && !miniBackgroundVideoLoadFailed)
-            ) ? 'has-mini-background' : ''} ${isProfileMenuOpen ? 'menu-open' : ''}`}
+              showProfileDecorations && (
+                (status?.activeUser?.miniProfileBackgroundUrl && !miniBackgroundLoadFailed)
+                || (miniProfileBackgroundVideoUrl && !miniBackgroundVideoLoadFailed)
+              )
+            ) ? 'has-mini-background' : ''} ${!showProfileDecorations ? 'no-profile-decorations' : ''} ${isProfileMenuOpen ? 'menu-open' : ''}`}
             aria-expanded={isProfileMenuOpen}
             aria-controls="steam-profile-menu"
             onClick={handleProfileMenuToggle}
           >
-            {status?.activeUser?.miniProfileBackgroundUrl && !miniBackgroundLoadFailed && (
+            {showProfileDecorations && status?.activeUser?.miniProfileBackgroundUrl && !miniBackgroundLoadFailed && (
               <img
                 className="profile-mini-background"
                 src={status.activeUser.miniProfileBackgroundUrl}
@@ -183,7 +186,7 @@ export function Sidebar({ app }) {
                 onError={() => setMiniBackgroundLoadFailed(true)}
               />
             )}
-            {miniProfileBackgroundVideoUrl && !miniBackgroundVideoLoadFailed && (
+            {showProfileDecorations && miniProfileBackgroundVideoUrl && !miniBackgroundVideoLoadFailed && (
               <video
                 className="profile-mini-background"
                 autoPlay
@@ -203,7 +206,7 @@ export function Sidebar({ app }) {
             )}
             <div className="profile-card-shade" aria-hidden="true" />
             <div className="profile-info">
-              <div className={`profile-avatar-shell ${status?.activeUser?.avatarFrameUrl && !avatarFrameLoadFailed ? 'has-avatar-frame' : ''}`}>
+              <div className={`profile-avatar-shell ${showProfileDecorations && status?.activeUser?.avatarFrameUrl && !avatarFrameLoadFailed ? 'has-avatar-frame' : ''}`}>
                 <div className="profile-avatar">
                   {status?.activeUser?.avatarUrl && !avatarLoadFailed ? (
                     <img
@@ -215,7 +218,7 @@ export function Sidebar({ app }) {
                     <UserCircle size={22} />
                   )}
                 </div>
-                {status?.activeUser?.avatarFrameUrl && !avatarFrameLoadFailed && (
+                {showProfileDecorations && status?.activeUser?.avatarFrameUrl && !avatarFrameLoadFailed && (
                   <img
                     className="profile-avatar-frame"
                     src={status.activeUser.avatarFrameUrl}

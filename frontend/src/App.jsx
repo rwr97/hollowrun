@@ -38,6 +38,14 @@ export default function App() {
         {app.isSettingsView ? (
           <SettingsView
             settings={app.appSettings}
+            themeColor={app.themeColor}
+            isDefaultThemeColor={app.themeColor === '#078ff2'}
+            onThemeColorChange={app.handleThemeColorChange}
+            isLightMode={app.isLightMode}
+            onLightModeChange={app.handleLightModeChange}
+            showProfileDecorations={app.showProfileDecorations}
+            onProfileDecorationsChange={app.handleProfileDecorationsChange}
+            onResetThemeColor={app.handleResetThemeColor}
             pendingAction={app.settingsPendingAction}
             feedback={app.settingsFeedback}
             onToggleAutomaticUpdates={app.handleToggleAutomaticUpdates}

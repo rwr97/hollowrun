@@ -150,6 +150,23 @@ ipcMain.on('window:set-suppress-busy-cursor', (event, enabled) => {
   suppressBusyCursor = enabled;
 });
 
+ipcMain.handle('window:set-light-mode', (event, enabled) => {
+  if (event.sender !== mainWindow?.webContents) {
+    throw new Error('Only the main window can change the title bar appearance.');
+  }
+  if (typeof enabled !== 'boolean') {
+    throw new TypeError('Light mode must be a boolean.');
+  }
+  if (process.platform !== 'win32') return false;
+
+  mainWindow.setTitleBarOverlay({
+    color: enabled ? '#f8fafc' : '#030405',
+    symbolColor: enabled ? '#202833' : '#f3f5f7',
+    height: 28
+  });
+  return true;
+});
+
 ipcMain.handle('app:open-repository', () => shell.openExternal(GITHUB_REPOSITORY_URL));
 ipcMain.handle('app:open-home-page', () => shell.openExternal(HOME_PAGE_URL));
 ipcMain.handle('app:open-dotnet-download', () => shell.openExternal(DOTNET_DOWNLOAD_URL));
